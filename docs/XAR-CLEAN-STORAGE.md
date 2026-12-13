@@ -11,4 +11,4 @@ Applies to the Xar utility family.
 - Future updater/launcher: verify downloaded packages before replacing binaries, remove completed download packages and obsolete app-owned versions, never touch user documents.
 - Unexpected termination can leave temporary or unfinished export files. Do not silently delete user output directories or unknown files.
 
-WallpaperXar stores only monitor assignments, intervals, shuffle and language in settings.json. Original wallpapers remain untouched. Slideshow state stays in RAM. Autostart and tray are not implemented in the initial test build. Any future opt-in startup shortcut must be removed when disabled.
+WallpaperXar stores monitor assignments, intervals, shuffle, language and launch preferences in settings.json. Original wallpapers remain untouched. Slideshow state stays in RAM. Optional autostart creates exactly one identified per-user startup shortcut; disable or reset removes only that owned shortcut. No service or installer. Windows itself may maintain its own wallpaper files.

@@ -5,8 +5,16 @@ mod chrome;
 mod settings;
 mod theme;
 mod wallpaper;
+#[cfg(windows)]
+mod desktop;
 
 fn main() -> eframe::Result<()> {
+    #[cfg(windows)]
+    let _instance=match desktop::Instance::acquire(){
+        Ok(Some(guard))=>guard,
+        Ok(None)=>return Ok(()),
+        Err(e)=>{desktop::show_error(&e);return Ok(());}
+    };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_decorations(false)
@@ -17,6 +25,6 @@ fn main() -> eframe::Result<()> {
     };
     eframe::run_native("WallpaperXar", options, Box::new(|cc| {
         theme::apply(&cc.egui_ctx);
-        Ok(Box::new(app::WallpaperXar::new()))
+        Ok(Box::new(app::WallpaperXar::new(cc)))
     }))
 }

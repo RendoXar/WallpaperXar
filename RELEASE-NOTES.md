@@ -1,3 +1,3 @@
-# WallpaperXar 0.1.0
+# WallpaperXar 0.2.0
 
-Initial test build. Native per-monitor wallpaper selection, independent folders and intervals, shuffle, manual start/stop, local preferences and the Xar Design Master. WebP is passed directly to Windows and requires real desktop validation. No autostart or tray integration yet. Not intended as the first stable release.
+Test build with optional Windows startup shortcut, tray menu, automatic slideshow on launch, optional hidden startup and close to tray. Empty folders are neutral. Existing monitor settings are compatible. Native WebP playback was confirmed on the first Windows 11 test system. No persistent image cache, registry configuration or Windows service. Windows desktop validation of tray and autostart is still required.

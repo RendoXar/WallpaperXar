@@ -13,11 +13,17 @@ pub struct Assignment{
 impl Default for Assignment{
     fn default()->Self{Self{folder:None,seconds:60,shuffle:true,enabled:true}}
 }
-#[derive(Clone,Debug,Default,Serialize,Deserialize,PartialEq,Eq)]
+#[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(default)]
 pub struct Settings{
     pub english:bool,
     pub monitors:BTreeMap<String,Assignment>,
+    pub start_slideshow:bool,
+    pub start_hidden:bool,
+    pub close_to_tray:bool,
+}
+impl Default for Settings{
+    fn default()->Self{Self{english:false,monitors:BTreeMap::new(),start_slideshow:true,start_hidden:false,close_to_tray:true}}
 }
 fn path()->Result<PathBuf,String>{
     std::env::var_os("APPDATA").map(PathBuf::from).map(|p|p.join("RendoXar").join("WallpaperXar").join("settings.json"))
@@ -70,5 +76,17 @@ impl Settings{
         }
         if let Some(dir)=path.parent(){stale(dir).map_err(|e|e.to_string())?;let _=fs::remove_dir(dir);}
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn old_preferences_keep_monitor_assignments(){
+        let old:Settings=serde_json::from_str(r#"{"english":true,"monitors":{"display":{"folder":"wallpapers","seconds":17,"shuffle":false,"enabled":true}}}"#).unwrap();
+        assert_eq!(old.monitors["display"].seconds,17);
+        assert!(old.start_slideshow && old.close_to_tray && !old.start_hidden);
+        assert_eq!(old,serde_json::from_slice::<Settings>(&serde_json::to_vec(&old).unwrap()).unwrap());
     }
 }

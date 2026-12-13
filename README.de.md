@@ -8,8 +8,8 @@
 
 Lokale Wallpaper-Diashows pro Monitor. Rust · Windows x64 · GPL-3.0-only.
 
-Erster Prüfstand 0.1.0, noch keine fertige Veröffentlichung. Pro Monitor eigener Ordner, Intervall und Zufallsreihenfolge. Start, Stopp und nächstes Bild. JPG, PNG, BMP und WebP werden berücksichtigt; die tatsächliche WebP-Unterstützung über die Windows-Schnittstelle muss praktisch geprüft werden.
+Prüfstand 0.2.0, noch keine fertige Veröffentlichung. Pro Monitor eigener Ordner, Intervall und Zufallsreihenfolge. Start, Stopp und nächstes Bild. JPG, PNG, BMP und WebP werden berücksichtigt; die direkte WebP-Wiedergabe wurde auf dem ersten Windows-11-Testsystem bestätigt. Andere Windows-Versionen können abweichen.
 
-Portable EXE, keine dauerhaften Bildcaches. Einstellungen unter `%APPDATA%\RendoXar\WallpaperXar\settings.json`. Autostart und Tray folgen erst nach Prüfung der Kernfunktion. Das Fenster muss während der Diashow geöffnet oder minimiert bleiben.
+Portable EXE, keine dauerhaften Bildcaches. Einstellungen unter `%APPDATA%\RendoXar\WallpaperXar\settings.json`. Optionaler Autostart über eine benutzerspezifische Verknüpfung, Tray-Menü, Diashow beim Start und Start im Tray. Über das Tray-Menü lässt sich das Programm vollständig beenden. Autostart vor dem Verschieben oder Löschen der portablen EXE deaktivieren und nach dem Verschieben neu aktivieren. Einstellungsreset entfernt auch die eigene Autostartverknüpfung.
 
 [English](README.md) · [Lizenz](LICENSE) · by RendoXar
