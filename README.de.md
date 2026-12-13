@@ -1,15 +1,76 @@
 <div align="center">
 
-<img src="assets/readme-banner.svg" alt="WallpaperXar — Multi-monitor wallpaper slideshows by RendoXar" width="100%">
+<img src="assets/readme-banner.svg" alt="WallpaperXar — by RendoXar" width="100%">
+
+**Unabhängige Wallpaper-Diashows für jeden Monitor.**
+
+Windows x64 · Rust · GPL-3.0-only
+
+[Downloads](https://github.com/RendoXar/WallpaperXar/releases/latest) · [Quellcode](https://github.com/RendoXar/WallpaperXar) · [Fehler melden](https://github.com/RendoXar/WallpaperXar/issues) · [English](README.md)
 
 </div>
 
-# WallpaperXar
+## Überblick
 
-Lokale Wallpaper-Diashows pro Monitor. Rust · Windows x64 · GPL-3.0-only.
+WallpaperXar ist ein portables Windows-Werkzeug für Desktophintergrund-Diashows auf mehreren Monitoren. Jeder Bildschirm kann einen eigenen Bilderordner und ein eigenes Wechselintervall erhalten. Die Diashow läuft auch im Infobereich weiter.
 
-Version 0.3.0 · Erster öffentlicher Release-Kandidat. Pro Monitor eigener Ordner, Intervall in Sekunden, Minuten oder Stunden und Zufallsreihenfolge. Start, Stopp und nächstes Bild. JPG, PNG, BMP und WebP werden berücksichtigt; die direkte WebP-Wiedergabe wurde auf dem ersten Windows-11-Testsystem bestätigt. Andere Windows-Versionen können abweichen.
+## Funktionen
 
-Windows-x64-ZIP unter [Releases](https://github.com/RendoXar/WallpaperXar/releases) herunterladen, sobald verfügbar, an einem dauerhaften Ort entpacken und WallpaperXar.exe starten. Die EXE ist unsigniert; vor dem Start die veröffentlichte SHA-256-Prüfsumme vergleichen. Portable EXE, keine dauerhaften Bildcaches. Einstellungen unter `%APPDATA%\RendoXar\WallpaperXar\settings.json`. Optionaler Autostart über eine benutzerspezifische Verknüpfung, Tray-Menü, Diashow beim Start und Start im Tray. Die Wiedergabe läuft in einem eigenen Thread auch bei ausgeblendetem Fenster weiter. Über das Tray-Menü lässt sich das Programm vollständig beenden. Autostart vor dem Verschieben oder Löschen der portablen EXE deaktivieren und nach dem Verschieben neu aktivieren. Einstellungsreset entfernt auch die eigene Autostartverknüpfung.
+| Bereich | Möglichkeiten |
+| --- | --- |
+| Monitore | Automatische Erkennung, eigener Ordner und Aktiv-Schalter je Monitor |
+| Wiedergabe | Intervalle in Sekunden, Minuten oder Stunden; sortierte oder zufällige Reihenfolge |
+| Formate | JPEG, PNG, BMP und WebP |
+| Bedienung | Start, Stopp, nächstes Bild, Tray-Menü und optionaler Start im Tray |
+| Autostart | Optional mit Windows starten und Diashow beim Programmstart beginnen |
+| Einstellungen | Lokale Speicherung, deutsche und englische Oberfläche, ausdrücklicher Reset |
 
-[English](README.md) · [Lizenz](LICENSE) · by RendoXar
+Die Diashow läuft unabhängig vom sichtbaren Fenster. WallpaperXar übergibt die Bilder direkt an die Windows-Hintergrundschnittstelle und behält die vorhandene Windows-Bildpositionierung bei. Die direkte WebP-Wiedergabe wurde auf dem ersten Windows-11-Testsystem bestätigt; auf Systemen ohne native WebP-Hintergrundunterstützung kann PNG oder JPEG erforderlich sein.
+
+## Download und Bedienung
+
+1. Windows-x64-ZIP aus dem [aktuellen Release](https://github.com/RendoXar/WallpaperXar/releases/latest) herunterladen.
+2. ZIP mit der veröffentlichten SHA-256-Prüfsumme vergleichen, an einem dauerhaften Ort entpacken und `WallpaperXar.exe` starten.
+3. Bilderordner und Intervall für jeden aktiven Monitor festlegen.
+4. Diashow starten. Autostart und Tray-Optionen nach Bedarf aktivieren.
+
+Kein Installer, keine Rust-Installation und keine separate Laufzeitumgebung erforderlich. Die EXE ist nicht digital signiert; Windows kann deshalb eine Sicherheitswarnung anzeigen. Nur Software aus vertrauenswürdigen Quellen ausführen.
+
+Prüfsumme mit PowerShell ermitteln:
+
+```powershell
+Get-FileHash .\WallpaperXar-v0.3.0-Windows-x64.zip -Algorithm SHA256
+```
+
+Den Dateinamen gegebenenfalls an das heruntergeladene Release anpassen.
+
+## Tray und Windows-Autostart
+
+Über das Tray-Menü lässt sich das Fenster öffnen, die Wiedergabe starten oder stoppen und das Programm vollständig beenden. Ist die entsprechende Einstellung aktiv, wird das Fenster beim Schließen ausgeblendet.
+
+Der Windows-Autostart ist freiwillig. WallpaperXar legt eine Verknüpfung im Autostartordner des aktuellen Benutzers an, keinen Windows-Dienst und keinen anwendungseigenen Registry-Eintrag. Vor dem Verschieben oder Löschen der EXE den Autostart deaktivieren und bei Bedarf am neuen Ort erneut aktivieren. Der Einstellungsreset entfernt auch die eigene Autostartverknüpfung.
+
+## Lokale Daten und Datenschutz
+
+Einstellungen werden unter `%APPDATA%\RendoXar\WallpaperXar\settings.json` gespeichert. Der Wiedergabestatus bleibt im Arbeitsspeicher. WallpaperXar verändert die Originalbilder nicht absichtlich und erstellt keinen dauerhaften eigenen Wallpaper-Cache. Windows kann selbst Hintergrundbilddateien verwalten.
+
+Keine Benutzerkonten, Telemetrie, Cloud-Verarbeitung oder permanenten Protokolle. Siehe [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
+
+## Aus dem Quellcode bauen
+
+Voraussetzungen: Rust stable mit Windows-MSVC-Toolchain und Visual Studio C++ Build Tools einschließlich Windows SDK.
+
+```powershell
+cargo test
+cargo build --release
+```
+
+Programmdatei: `target/release/wallpaperxar.exe`. Der [manuelle Windows-Workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) führt Tests aus, baut die EXE und erstellt optional einen Release-Entwurf mit SHA-256-Prüfsummen.
+
+Entwickelt mit Rust, egui/eframe, windows-rs und tray-icon. Versionshistorie und Downloads unter [Releases](https://github.com/RendoXar/WallpaperXar/releases).
+
+## Lizenz
+
+WallpaperXar ist freie Open-Source-Software unter der [GNU General Public License v3.0 only](LICENSE).
+
+Teil der Xar-Werkzeugfamilie · **by RendoXar**
