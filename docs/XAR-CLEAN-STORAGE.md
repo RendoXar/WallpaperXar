@@ -12,3 +12,5 @@ Applies to the Xar utility family.
 - Unexpected termination can leave temporary or unfinished export files. Do not silently delete user output directories or unknown files.
 
 WallpaperXar stores monitor assignments, intervals, shuffle, language and launch preferences in settings.json. Original wallpapers remain untouched. Slideshow state stays in RAM in one independent playback thread; this is part of the same user process, not a separate service. Optional autostart creates exactly one identified per-user startup shortcut; disable or reset removes only that owned shortcut. No service or installer. Windows itself may maintain its own wallpaper files.
+
+Updates are optional and contact only the public GitHub release endpoints over HTTPS. Verified executable downloads stay in RAM until explicit installation. A unique app-owned staging directory beside the portable executable contains the helper, replacement and recovery copy. Successful startup confirms cleanup; failed or interrupted updates may retain recovery files. Never recursively delete an update directory or unrelated files.

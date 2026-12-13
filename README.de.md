@@ -50,11 +50,15 @@ Den Dateinamen gegebenenfalls an das heruntergeladene Release anpassen.
 
 Der Windows-Autostart ist freiwillig. WallpaperXar legt eine Verknüpfung im Autostartordner des aktuellen Benutzers an, keinen Windows-Dienst und keinen anwendungseigenen Registry-Eintrag. Vor dem Verschieben oder Löschen der EXE den Autostart deaktivieren und bei Bedarf am neuen Ort erneut aktivieren. Der Einstellungsreset entfernt auch die eigene Autostartverknüpfung.
 
+## Aktualisierungen
+
+Über **Einstellungen** im Footer Sprache, Autostart, Tray-Verhalten und optionale Updateprüfungen verwalten. Änderungen werden automatisch gespeichert. Nach veröffentlichten Releases suchen, die neue EXE herunterladen und prüfen, dann die Installation ausdrücklich starten. WallpaperXar wird für den Austausch vollständig beendet; Monitoreinstellungen und Autostartverknüpfung bleiben erhalten. Die Diashow startet entsprechend den gespeicherten Startoptionen. Standarddateiname und beschreibbarer Programmordner sind erforderlich. Ein temporärer Helfer behält eine Wiederherstellungskopie bis zum bestätigten Start. Unsignierte Releases werden über HTTPS und SHA-256 geprüft, nicht über eine Herausgebersignatur.
+
 ## Lokale Daten und Datenschutz
 
 Einstellungen werden unter `%APPDATA%\RendoXar\WallpaperXar\settings.json` gespeichert. Der Wiedergabestatus bleibt im Arbeitsspeicher. WallpaperXar verändert die Originalbilder nicht absichtlich und erstellt keinen dauerhaften eigenen Wallpaper-Cache. Windows kann selbst Hintergrundbilddateien verwalten.
 
-Keine Benutzerkonten, Telemetrie, Cloud-Verarbeitung oder permanenten Protokolle. Siehe [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
+Keine Benutzerkonten, Telemetrie, Cloud-Verarbeitung oder permanenten Protokolle. Optionale Updateprüfungen kontaktieren GitHub; Bilder werden nicht übertragen. Siehe [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
 
 ## Aus dem Quellcode bauen
 
@@ -65,7 +69,7 @@ cargo test
 cargo build --release
 ```
 
-Programmdatei: `target/release/wallpaperxar.exe`. Der [manuelle Windows-Workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) führt Tests aus, baut die EXE und erstellt optional einen Release-Entwurf mit SHA-256-Prüfsummen.
+Programmdatei: `target/release/wallpaperxar.exe`. Der [Windows-Workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) führt Tests aus, baut die EXE und erstellt bei Änderungen der Versionsdatei auf Main automatisch einen Release-Entwurf. Manuelle Builds bleiben möglich, die Veröffentlichung erfolgt ausdrücklich.
 
 Entwickelt mit Rust, egui/eframe, windows-rs und tray-icon. Versionshistorie und Downloads unter [Releases](https://github.com/RendoXar/WallpaperXar/releases).
 

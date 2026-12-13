@@ -50,11 +50,15 @@ The tray menu allows you to reopen the window, start or stop playback, or exit t
 
 Windows startup is opt-in. WallpaperXar creates a shortcut in the current user's Startup folder, not a Windows service or an application registry entry. Before moving or deleting the executable, disable startup; re-enable it from the new location if desired. The settings reset removes the application's own startup shortcut as well.
 
+## Updates
+
+Open **Settings** in the footer to configure language, startup, tray behavior and optional update checks. Changes are saved automatically. Check for published releases, download and verify the replacement executable, then explicitly choose installation. WallpaperXar fully exits for the replacement, preserving monitor settings and the startup shortcut. The independent slideshow resumes according to the saved launch options. Use the standard executable filename in a writable program directory. A temporary helper retains a recovery copy until startup is confirmed. Unsigned releases are verified by HTTPS and SHA-256, not by publisher signature.
+
 ## Local data and privacy
 
 Settings are stored in `%APPDATA%\RendoXar\WallpaperXar\settings.json`. Playback state is held in memory. WallpaperXar does not intentionally modify source images or create a persistent wallpaper cache. Windows itself may maintain its own wallpaper files.
 
-No accounts, telemetry, cloud processing or permanent logs. See the [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
+No accounts, telemetry, cloud processing or permanent logs. Optional update checks contact GitHub; no image files are uploaded. See the [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
 
 ## Build from source
 
@@ -65,7 +69,7 @@ cargo test
 cargo build --release
 ```
 
-Executable: `target/release/wallpaperxar.exe`. The [manual Windows workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) runs tests, builds the executable and optionally prepares a draft release with SHA-256 checksums.
+Executable: `target/release/wallpaperxar.exe`. The [Windows workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) runs tests, builds the executable and prepares a draft release on version-file changes on main. Manual builds remain available; publication is explicit.
 
 Built with Rust, egui/eframe, windows-rs and tray-icon. Release history and binaries are available under [Releases](https://github.com/RendoXar/WallpaperXar/releases).
 

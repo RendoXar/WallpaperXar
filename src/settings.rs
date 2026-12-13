@@ -34,13 +34,14 @@ impl Default for Assignment{
 #[serde(default)]
 pub struct Settings{
     pub english:bool,
+    pub auto_update:bool,
     pub monitors:BTreeMap<String,Assignment>,
     pub start_slideshow:bool,
     pub start_hidden:bool,
     pub close_to_tray:bool,
 }
 impl Default for Settings{
-    fn default()->Self{Self{english:false,monitors:BTreeMap::new(),start_slideshow:true,start_hidden:false,close_to_tray:true}}
+    fn default()->Self{Self{english:false,auto_update:false,monitors:BTreeMap::new(),start_slideshow:true,start_hidden:false,close_to_tray:true}}
 }
 fn path()->Result<PathBuf,String>{
     std::env::var_os("APPDATA").map(PathBuf::from).map(|p|p.join("RendoXar").join("WallpaperXar").join("settings.json"))

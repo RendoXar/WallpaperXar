@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod updater;
 mod chrome;
 mod settings;
 mod slideshow;
@@ -10,6 +11,7 @@ mod wallpaper;
 mod desktop;
 
 fn main() -> eframe::Result<()> {
+    if updater::helper_mode(){return Ok(());}
     #[cfg(windows)]
     let _instance=match desktop::Instance::acquire(){
         Ok(Some(guard))=>guard,
