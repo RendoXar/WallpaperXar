@@ -19,5 +19,8 @@ windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_C
 tray-icon = { version = "=0.21.2", default-features = false }
 raw-window-handle = "=0.6.2"
 
+[build-dependencies]
+winres = "=0.1.12"
+
 [profile.release]
 strip = true
