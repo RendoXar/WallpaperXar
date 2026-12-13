@@ -6,7 +6,7 @@
 
 **Local multi-monitor wallpaper slideshows.** Rust · Windows x64 · GPL-3.0-only · DE / EN.
 
-Test build 0.2.0. Not yet a finished public release.
+Test build 0.2.1. Not yet a finished public release.
 
 - Separate folder, interval and shuffle option for each detected monitor.
 - Manual start, stop and next image.
@@ -14,7 +14,7 @@ Test build 0.2.0. Not yet a finished public release.
 - No persistent image cache, telemetry, app-created registry entries or Windows service.
 - Per-user settings in `%APPDATA%\RendoXar\WallpaperXar\settings.json`.
 
-Portable Windows executable. Optional per-user startup shortcut, tray controls, start slideshow on launch, start hidden and close to tray. Autostart is opt-in. The application runs as an ordinary user process. Exit from the tray to stop it. Disable startup before moving or deleting the portable executable; re-enable after moving it. Reset removes the owned startup shortcut and settings. Existing Windows wallpaper positioning is retained. The app does not intentionally modify source images.
+Portable Windows executable. Optional per-user startup shortcut, tray controls, start slideshow on launch, start hidden and close to tray. Autostart is opt-in. Playback is handled by an independent thread, including when the window is hidden or minimized. The application runs as an ordinary user process. Exit from the tray to stop it. Disable startup before moving or deleting the portable executable; re-enable after moving it. Reset removes the owned startup shortcut and settings. Existing Windows wallpaper positioning is retained. The app does not intentionally modify source images.
 
 ## Build
 Install stable Rust (MSVC) and Visual Studio C++ Build Tools, then:

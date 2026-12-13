@@ -92,7 +92,7 @@ pub fn set_startup(enable:bool)->Result<(),String>{
     Ok(())
 }
 #[derive(Clone,Copy)]
-pub enum Command{Open,Start,Stop,Exit}
+pub enum Command{Open,Exit}
 pub struct Tray{
     _icon:TrayIcon,
     receiver:mpsc::Receiver<Command>,
@@ -102,7 +102,7 @@ pub struct Tray{
     exit:MenuItem,
 }
 impl Tray{
-    pub fn new(cc:&eframe::CreationContext<'_>,english:bool)->Result<Self,String>{
+    pub fn new(cc:&eframe::CreationContext<'_>,english:bool,slideshow:mpsc::Sender<crate::slideshow::Command>)->Result<Self,String>{
         let menu=Menu::new();
         let open=MenuItem::new("Open",true,None);
         let start=MenuItem::new("Start",true,None);
@@ -127,8 +127,15 @@ impl Tray{
         let ids=[open.id().clone(),start.id().clone(),stop.id().clone(),exit.id().clone()];
         let tx=sender.clone();
         MenuEvent::set_event_handler(Some(move |event:MenuEvent|{
-            let command=if event.id==ids[0]{Command::Open}else if event.id==ids[1]{Command::Start}else if event.id==ids[2]{Command::Stop}else if event.id==ids[3]{Command::Exit}else{return};
-            if matches!(command,Command::Open){open_window();}
+            use crate::slideshow::Command as SlideCommand;
+            if event.id==ids[1]{let _=slideshow.send(SlideCommand::Run(true));return;}
+            if event.id==ids[2]{let _=slideshow.send(SlideCommand::Run(false));return;}
+            let command=if event.id==ids[0]{Command::Open}else if event.id==ids[3]{
+                let _=slideshow.send(SlideCommand::Run(false));
+                Command::Exit
+            }else{return};
+            // Re-show the native window for the UI's open/exit handling.
+            open_window();
             let _=tx.send(command);
             ctx.request_repaint();
         }));
@@ -151,7 +158,6 @@ impl Tray{
         self.stop.set_text(if en{"Stop slideshow"}else{"Diashow stoppen"});
         self.exit.set_text(if en{"Exit"}else{"Beenden"});
     }
-    pub fn running(&self,running:bool){self.start.set_enabled(!running);self.stop.set_enabled(running);}
     pub fn show(ctx:&egui::Context){ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));ctx.send_viewport_cmd(egui::ViewportCommand::Focus);}
     pub fn hide(ctx:&egui::Context){ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));}
 }

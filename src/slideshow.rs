@@ -1,0 +1,151 @@
+//! Playback lives independently of the visible window and its repaint timer.
+use crate::{settings::Assignment,wallpaper::{self,Monitor}};
+use std::{collections::{BTreeMap,HashMap},path::PathBuf,sync::{mpsc,Arc,Mutex},thread,time::{Duration,Instant}};
+
+#[derive(Clone,Default)]
+pub struct Playback{
+    pub current:Option<PathBuf>,
+    due:Option<Instant>,
+    pub error:Option<String>,
+    pub empty:bool,
+}
+#[derive(Clone,Default)]
+pub struct Snapshot{
+    pub monitors:Vec<Monitor>,
+    pub playback:HashMap<String,Playback>,
+    pub running:bool,
+    pub monitor_error:Option<String>,
+}
+pub enum Command{
+    Configure(BTreeMap<String,Assignment>),
+    Run(bool),
+    Next(String),
+    Refresh,
+    Quit,
+}
+pub struct Slideshow{
+    tx:mpsc::Sender<Command>,
+    view:Arc<Mutex<Snapshot>>,
+    thread:Option<thread::JoinHandle<()>>,
+}
+impl Slideshow{
+    pub fn new(assignments:BTreeMap<String,Assignment>,running:bool)->Self{
+        let (tx,rx)=mpsc::channel();
+        let initial=Snapshot{running,..Default::default()};
+        let view=Arc::new(Mutex::new(initial.clone()));
+        let target=Arc::clone(&view);
+        let thread=thread::spawn(move ||worker(rx,target,assignments,initial));
+        Self{tx,view,thread:Some(thread)}
+    }
+    pub fn sender(&self)->mpsc::Sender<Command>{self.tx.clone()}
+    pub fn send(&self,c:Command){let _=self.tx.send(c);}
+    pub fn snapshot(&self)->Snapshot{
+        self.view.lock().unwrap_or_else(|e|e.into_inner()).clone()
+    }
+}
+impl Drop for Slideshow{
+    fn drop(&mut self){
+        self.send(Command::Quit);
+        if let Some(thread)=self.thread.take(){let _=thread.join();}
+    }
+}
+fn configure(state:&mut Snapshot,old:&mut BTreeMap<String,Assignment>,new:BTreeMap<String,Assignment>){
+    state.playback.retain(|id,p|{
+        let Some(next)=new.get(id) else{return false};
+        if old.get(id)!=Some(next){
+            p.due=None;
+            if old.get(id).is_none_or(|a|a.folder!=next.folder){*p=Playback::default();}
+        }
+        true
+    });
+    *old=new;
+}
+fn advance(state:&mut Snapshot,assignments:&BTreeMap<String,Assignment>,id:&str){
+    if !state.monitors.iter().any(|m|m.id==id){return;}
+    let Some(a)=assignments.get(id) else{return};
+    if !a.enabled{return;}
+    let Some(folder)=&a.folder else{return};
+    let p=state.playback.entry(id.to_owned()).or_default();
+    let result=wallpaper::images(folder).and_then(|files|{
+        let Some(next)=wallpaper::next(&files,p.current.as_deref(),a.shuffle) else{return Ok(None)};
+        wallpaper::set(id,&next)?;
+        Ok(Some(next))
+    });
+    match result{
+        Ok(Some(path))=>{p.current=Some(path);p.error=None;p.empty=false;}
+        Ok(None)=>{p.current=None;p.error=None;p.empty=true;}
+        Err(e)=>{p.error=Some(e);p.empty=false;}
+    }
+    p.due=Some(Instant::now()+Duration::from_secs(u64::from(a.seconds.max(1))));
+}
+fn active_ids(state:&Snapshot,assignments:&BTreeMap<String,Assignment>)->Vec<String>{
+    state.monitors.iter().filter(|m|assignments.get(&m.id).is_some_and(|a|a.enabled&&a.folder.is_some())).map(|m|m.id.clone()).collect()
+}
+fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:BTreeMap<String,Assignment>,mut state:Snapshot){
+    let mut refresh=Instant::now();
+    let mut manual=Vec::new();
+    loop{
+        if Instant::now()>=refresh{
+            match wallpaper::monitors(){
+                Ok(monitors)=>{
+                    state.monitors=monitors;
+                    state.playback.retain(|id,_|state.monitors.iter().any(|m|m.id==*id));
+                    state.monitor_error=None;
+                }
+                Err(e)=>state.monitor_error=Some(e),
+            }
+            refresh=Instant::now()+Duration::from_secs(10);
+        }
+        let mut due=std::mem::take(&mut manual);
+        if state.running{
+            for id in active_ids(&state,&assignments){
+                if state.playback.get(&id).and_then(|p|p.due).is_none_or(|d|d<=Instant::now()){due.push(id);}
+            }
+        }
+        due.sort();due.dedup();
+        for id in due{advance(&mut state,&assignments,&id);}
+        *view.lock().unwrap_or_else(|e|e.into_inner())=state.clone();
+        let mut wake=refresh;
+        if state.running{
+            for id in active_ids(&state,&assignments){
+                wake=wake.min(state.playback.get(&id).and_then(|p|p.due).unwrap_or_else(Instant::now));
+            }
+        }
+        match rx.recv_timeout(wake.saturating_duration_since(Instant::now())){
+            Ok(first)=>{
+                // Drain pending edits before the next timer tick.
+                for command in std::iter::once(first).chain(rx.try_iter()){
+                    match command{
+                        Command::Quit=>return,
+                        Command::Configure(new)=>configure(&mut state,&mut assignments,new),
+                        Command::Run(running)=>{
+                            if running && !state.running{for p in state.playback.values_mut(){p.due=None;}}
+                            state.running=running;
+                            if !running{manual.clear();}
+                        }
+                        Command::Next(id)=>manual.push(id),
+                        Command::Refresh=>refresh=Instant::now(),
+                    }
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout)=>(),
+            Err(mpsc::RecvTimeoutError::Disconnected)=>return,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn changing_one_display_preserves_the_other_timer(){
+        let mut assignments=BTreeMap::from([("a".to_owned(),Assignment::default()),("b".to_owned(),Assignment::default())]);
+        let due=Instant::now()+Duration::from_secs(60);
+        let mut state=Snapshot{playback:HashMap::from([("a".into(),Playback{due:Some(due),..Default::default()}),("b".into(),Playback{due:Some(due),..Default::default()})]),..Default::default()};
+        let mut new=assignments.clone();
+        new.get_mut("a").unwrap().seconds=2;
+        configure(&mut state,&mut assignments,new);
+        assert!(state.playback["a"].due.is_none());
+        assert_eq!(state.playback["b"].due,Some(due));
+    }
+}

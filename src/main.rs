@@ -3,6 +3,7 @@
 mod app;
 mod chrome;
 mod settings;
+mod slideshow;
 mod theme;
 mod wallpaper;
 #[cfg(windows)]

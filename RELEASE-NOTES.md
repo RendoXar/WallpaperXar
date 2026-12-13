@@ -1,5 +1,3 @@
-# WallpaperXar 0.2.0
+# WallpaperXar 0.2.1
 
-Test build with optional Windows startup shortcut, tray menu, automatic slideshow on launch, optional hidden startup and close to tray. Empty folders are neutral. Existing monitor settings are compatible. Native WebP playback was confirmed on the first Windows 11 test system. No persistent image cache, registry configuration or Windows service. Windows desktop validation of tray and autostart is still required.
-
-The Windows executable now embeds the shared Xar icon in seven resolutions (16–256 px) and Windows file metadata.
+Fix for playback stopping when the window is hidden in the tray. A dedicated in-process slideshow thread owns monitor detection and playback timers, independent of UI repaints. Tray start/stop commands go directly to that thread. No extra process, dependencies or persistent files. The existing EXE icon, Windows wallpaper API, opt-in startup and preferences are retained. Windows desktop retest required.
