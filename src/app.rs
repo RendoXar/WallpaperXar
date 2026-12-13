@@ -92,7 +92,9 @@ impl eframe::App for WallpaperXar{
         let mut advance=Vec::new();
         egui::TopBottomPanel::bottom("footer").frame(theme::footer()).show(ctx,|ui|{
             ui.horizontal(|ui|{
-                ui.label(RichText::new("by RendoXar").small().color(theme::MUTED));
+                let (mark,_)=ui.allocate_exact_size(egui::vec2(12.0,20.0),egui::Sense::hover());
+                ui.painter().line_segment([mark.left_bottom(),mark.right_top()],egui::Stroke::new(3.0_f32,theme::CYAN));
+                ui.label(RichText::new("by RendoXar").font(theme::bold(12.0)).color(theme::TEXT));
                 ui.separator();
                 let label=if self.updater.available(){t(en,"Update verfügbar","Update available")}else{t(en,"Einstellungen","Settings")};
                 if ui.button(label).clicked(){self.system_settings=true;}
