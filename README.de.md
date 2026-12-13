@@ -6,9 +6,13 @@
 
 Windows x64 · Rust · GPL-3.0-only
 
-[Downloads](https://github.com/RendoXar/WallpaperXar/releases/latest) · [Quellcode](https://github.com/RendoXar/WallpaperXar) · [Fehler melden](https://github.com/RendoXar/WallpaperXar/issues) · [English](README.md)
+[Downloads](https://github.com/RendoXar/WallpaperXar/releases/latest) · [Quellcode](https://github.com/RendoXar/WallpaperXar) · [Fehler melden](https://github.com/RendoXar/WallpaperXar/issues) · [Xar-Familie](https://github.com/RendoXar#xar-utility-family)
+
+[English](README.md) · [Deutsch](README.de.md)
 
 </div>
+
+---
 
 ## Überblick
 
@@ -39,10 +43,10 @@ Kein Installer, keine Rust-Installation und keine separate Laufzeitumgebung erfo
 Prüfsumme mit PowerShell ermitteln:
 
 ```powershell
-Get-FileHash .\WallpaperXar-v0.3.0-Windows-x64.zip -Algorithm SHA256
+Get-FileHash -LiteralPath '.\YOUR-DOWNLOADED-FILE.zip' -Algorithm SHA256
 ```
 
-Den Dateinamen gegebenenfalls an das heruntergeladene Release anpassen.
+`YOUR-DOWNLOADED-FILE.zip` durch den tatsächlichen Namen der heruntergeladenen ZIP ersetzen.
 
 ## Tray und Windows-Autostart
 
@@ -58,7 +62,7 @@ Der Windows-Autostart ist freiwillig. WallpaperXar legt eine Verknüpfung im Aut
 
 Einstellungen werden unter `%APPDATA%\RendoXar\WallpaperXar\settings.json` gespeichert. Der Wiedergabestatus bleibt im Arbeitsspeicher. WallpaperXar verändert die Originalbilder nicht absichtlich und erstellt keinen dauerhaften eigenen Wallpaper-Cache. Windows kann selbst Hintergrundbilddateien verwalten.
 
-Keine Benutzerkonten, Telemetrie, Cloud-Verarbeitung oder permanenten Protokolle. Optionale Updateprüfungen kontaktieren GitHub; Bilder werden nicht übertragen. Siehe [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
+Keine Benutzerkonten, Telemetrie, Cloud-Verarbeitung oder permanenten Protokolle. Optionale Updateprüfungen kontaktieren GitHub; Bilder werden nicht übertragen. Siehe [Xar Clean Storage Standard](https://github.com/RendoXar/WallpaperXar/blob/main/docs/XAR-CLEAN-STORAGE.md).
 
 ## Aus dem Quellcode bauen
 
@@ -77,4 +81,14 @@ Entwickelt mit Rust, egui/eframe, windows-rs und tray-icon. Versionshistorie und
 
 WallpaperXar ist freie Open-Source-Software unter der [GNU General Public License v3.0 only](LICENSE).
 
-Teil der Xar-Werkzeugfamilie · **by RendoXar**
+---
+
+<div align="center">
+
+**Xar utility family · by RendoXar**
+
+Eigenständig. Lokal. Auf das Wesentliche konzentriert.
+
+[RENDOXAR HQ](https://rendoxar.de/) · [GitHub](https://github.com/RendoXar)
+
+</div>
