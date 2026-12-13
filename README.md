@@ -1,4 +1,8 @@
-# WallpaperXar
+<div align="center">
+
+<img src="assets/readme-banner.svg" alt="WallpaperXar — Multi-monitor wallpaper slideshows by RendoXar" width="100%">
+
+</div>
 
 **Local multi-monitor wallpaper slideshows.** Rust · Windows x64 · GPL-3.0-only · DE / EN.
 
