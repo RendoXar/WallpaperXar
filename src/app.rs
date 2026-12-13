@@ -228,7 +228,7 @@ impl eframe::App for WallpaperXar{
                 self.sync_assignments();
                 self.save();
                 if self.saved!=self.settings{self.updater.error("Settings could not be saved");}
-                else{match self.updater.install(){
+                else{match self.updater.install(self.settings.english){
                     Ok(())=>{
                         self.exiting=true;self.system_settings=false;self.set_running(false);
                         self.slideshow.send(SlideCommand::Quit);
