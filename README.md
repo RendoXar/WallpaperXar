@@ -6,9 +6,13 @@
 
 Windows x64 · Rust · GPL-3.0-only
 
-[Downloads](https://github.com/RendoXar/WallpaperXar/releases/latest) · [Source](https://github.com/RendoXar/WallpaperXar) · [Report an issue](https://github.com/RendoXar/WallpaperXar/issues) · [Deutsch](README.de.md)
+[Downloads](https://github.com/RendoXar/WallpaperXar/releases/latest) · [Source](https://github.com/RendoXar/WallpaperXar) · [Report an issue](https://github.com/RendoXar/WallpaperXar/issues) · [Xar family](https://github.com/RendoXar#xar-utility-family)
+
+[English](README.md) · [Deutsch](README.de.md)
 
 </div>
+
+---
 
 ## Overview
 
@@ -39,10 +43,10 @@ No installer, Rust installation or separate runtime is needed. The executable is
 To calculate the checksum in PowerShell:
 
 ```powershell
-Get-FileHash .\WallpaperXar-v0.3.0-Windows-x64.zip -Algorithm SHA256
+Get-FileHash -LiteralPath '.\YOUR-DOWNLOADED-FILE.zip' -Algorithm SHA256
 ```
 
-Replace the filename with that of your downloaded release.
+Replace `YOUR-DOWNLOADED-FILE.zip` with the actual name of the downloaded ZIP.
 
 ## Tray and Windows startup
 
@@ -58,7 +62,7 @@ Open **Settings** in the footer to configure language, startup, tray behavior an
 
 Settings are stored in `%APPDATA%\RendoXar\WallpaperXar\settings.json`. Playback state is held in memory. WallpaperXar does not intentionally modify source images or create a persistent wallpaper cache. Windows itself may maintain its own wallpaper files.
 
-No accounts, telemetry, cloud processing or permanent logs. Optional update checks contact GitHub; no image files are uploaded. See the [Xar Clean Storage Standard](docs/XAR-CLEAN-STORAGE.md).
+No accounts, telemetry, cloud processing or permanent logs. Optional update checks contact GitHub; no image files are uploaded. See the [Xar Clean Storage Standard](https://github.com/RendoXar/WallpaperXar/blob/main/docs/XAR-CLEAN-STORAGE.md).
 
 ## Build from source
 
@@ -77,4 +81,14 @@ Built with Rust, egui/eframe, windows-rs and tray-icon. Release history and bina
 
 WallpaperXar is free and open-source software under the [GNU General Public License v3.0 only](LICENSE).
 
-Part of the Xar utility family · **by RendoXar**
+---
+
+<div align="center">
+
+**Xar utility family · by RendoXar**
+
+Standalone. Local. Focused on what matters.
+
+[RENDOXAR HQ](https://rendoxar.de/) · [GitHub](https://github.com/RendoXar)
+
+</div>
