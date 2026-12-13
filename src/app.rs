@@ -1,4 +1,4 @@
-use crate::{chrome,theme,settings::{Settings,Assignment},slideshow::{Slideshow,Command as SlideCommand}};
+use crate::{chrome,theme,settings::{Settings,Assignment,TimeUnit,MAX_INTERVAL},slideshow::{Slideshow,Command as SlideCommand}};
 use eframe::egui::{self,RichText,TextureHandle};
 use std::{collections::BTreeMap,time::Duration};
 #[cfg(windows)]
@@ -20,6 +20,9 @@ pub struct WallpaperXar{
     exiting:bool,
 }
 fn t<'a>(english:bool,de:&'a str,en:&'a str)->&'a str{if english{en}else{de}}
+fn unit_label(en:bool,unit:TimeUnit)->&'static str{
+    match unit{TimeUnit::Seconds=>t(en,"Sekunden","Seconds"),TimeUnit::Minutes=>t(en,"Minuten","Minutes"),TimeUnit::Hours=>t(en,"Stunden","Hours")}
+}
 impl WallpaperXar{
     pub fn new(cc:&eframe::CreationContext<'_>)->Self{
         let (settings,status,error)=match Settings::load(){Ok(s)=>(s,String::new(),false),Err(e)=>(Settings::default(),e,true)};
@@ -108,7 +111,9 @@ impl eframe::App for WallpaperXar{
             });
             ui.label(RichText::new(t(en,"Monitore von links nach rechts · JPG, PNG, BMP und WebP","Displays ordered left to right · JPG, PNG, BMP and WebP")).color(theme::MUTED));
             ui.separator();
+            ui.label(RichText::new(t(en,"Programmeinstellungen","Program settings")).font(theme::bold(14.0)).color(theme::TITLE));
             ui.horizontal_wrapped(|ui|{
+                ui.spacing_mut().item_spacing.x=18.0;
                 ui.checkbox(&mut self.settings.start_slideshow,t(en,"Diashow beim Programmstart","Start slideshow on launch"));
                 #[cfg(windows)]{
                     if let Some(mut enabled)=self.autostart{
@@ -127,11 +132,23 @@ impl eframe::App for WallpaperXar{
                 }
             });
             ui.separator();
+            let scroll=&mut ui.spacing_mut().scroll;
+            *scroll=egui::style::ScrollStyle::floating();
+            scroll.bar_width=5.0;
+            scroll.floating_width=1.5;
+            scroll.bar_inner_margin=2.0;
+            scroll.foreground_color=false;
+            scroll.active_background_opacity=0.0;
+            scroll.active_handle_opacity=0.20;
+            scroll.interact_background_opacity=0.0;
+            scroll.interact_handle_opacity=0.65;
             egui::ScrollArea::vertical().show(ui,|ui|{
                 for (i,m) in snapshot.monitors.iter().enumerate(){
                     let a=self.settings.monitors.entry(m.id.clone()).or_default();
                     let p=snapshot.playback.get(&m.id);
-                    theme::panel().show(ui,|ui|{
+                    theme::panel().inner_margin(10).show(ui,|ui|{
+                        ui.spacing_mut().item_spacing.y=5.0;
+                        ui.spacing_mut().interact_size.y=26.0;
                         ui.horizontal(|ui|{
                             theme::section(ui,"image",&format!("{} {}   ·   {} × {}",t(en,"Monitor","Display"),i+1,m.width,m.height));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{ui.checkbox(&mut a.enabled,t(en,"Aktiv","Enabled"));});
@@ -139,12 +156,29 @@ impl eframe::App for WallpaperXar{
                         ui.add_enabled_ui(a.enabled,|ui|{
                             ui.label(RichText::new(t(en,"Bilderordner","Image folder")).font(theme::bold(14.0)));
                             let path=a.folder.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||t(en,"Ordner wählen …","Choose folder …").to_owned());
-                            if ui.add_sized([ui.available_width(),34.0],egui::Button::new(&path).truncate()).on_hover_text(&path).clicked(){
+                            if ui.add_sized([ui.available_width(),30.0],egui::Button::new(&path).truncate()).on_hover_text(&path).clicked(){
                                 if let Some(dir)=rfd::FileDialog::new().pick_folder(){a.folder=Some(dir);}
                             }
                             ui.horizontal(|ui|{
-                                ui.label(t(en,"Intervall (Sekunden)","Interval (seconds)"));
-                                ui.add(egui::DragValue::new(&mut a.seconds).range(1..=359999));
+                                ui.label(t(en,"Wechselintervall","Interval"));
+                                let old_unit=a.unit.unwrap_or_else(||TimeUnit::suitable(a.seconds));
+                                let mut amount=old_unit.amount(a.seconds);
+                                let factor=f64::from(old_unit.factor());
+                                // Display-unit changes never alter the canonical duration.
+                                let decimals=if old_unit==TimeUnit::Seconds{0}else{4};
+                                if ui.add(egui::DragValue::new(&mut amount).range(1.0/factor..=f64::from(MAX_INTERVAL)/factor)
+                                    .max_decimals(decimals).speed(0.1)).changed(){
+                                    a.seconds=old_unit.seconds(amount);
+                                    a.unit=Some(old_unit);
+                                }
+                                let mut unit=old_unit;
+                                egui::ComboBox::from_id_salt(("interval-unit",&m.id)).width(100.0)
+                                    .selected_text(unit_label(en,unit)).show_ui(ui,|ui|{
+                                    for choice in [TimeUnit::Seconds,TimeUnit::Minutes,TimeUnit::Hours]{
+                                        ui.selectable_value(&mut unit,choice,unit_label(en,choice));
+                                    }
+                                });
+                                if unit!=old_unit{a.unit=Some(unit);}
                                 ui.checkbox(&mut a.shuffle,t(en,"Zufällig","Shuffle"));
                                 if ui.add_enabled(a.folder.is_some(),egui::Button::new(t(en,"Nächstes Bild","Next image"))).clicked(){advance.push(m.id.clone());}
                             });
@@ -155,7 +189,7 @@ impl eframe::App for WallpaperXar{
                             }
                         });
                     });
-                    ui.add_space(10.0);
+                    ui.add_space(7.0);
                 }
                 if snapshot.monitors.is_empty(){ui.label(t(en,"Keine aktiven Monitore erkannt.","No active monitors detected."));}
                 if let Some(error)=&snapshot.monitor_error{ui.label(RichText::new(error).color(theme::ERROR));}

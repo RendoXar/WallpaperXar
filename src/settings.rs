@@ -2,6 +2,22 @@
 use serde::{Deserialize,Serialize};
 use std::{collections::BTreeMap,fs,path::{Path,PathBuf},io::Write};
 
+pub const MAX_INTERVAL:u32=359999;
+
+#[derive(Clone,Copy,Debug,Serialize,Deserialize,PartialEq,Eq)]
+pub enum TimeUnit{Seconds,Minutes,Hours}
+impl TimeUnit{
+    pub fn factor(self)->u32{match self{Self::Seconds=>1,Self::Minutes=>60,Self::Hours=>3600}}
+    pub fn suitable(seconds:u32)->Self{
+        if seconds%3600==0{Self::Hours}else if seconds%60==0{Self::Minutes}else{Self::Seconds}
+    }
+    pub fn amount(self,seconds:u32)->f64{f64::from(seconds)/f64::from(self.factor())}
+    pub fn seconds(self,amount:f64)->u32{
+        if !amount.is_finite(){return 1;}
+        (amount*f64::from(self.factor())).round().clamp(1.0,f64::from(MAX_INTERVAL)) as u32
+    }
+}
+
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(default)]
 pub struct Assignment{
@@ -9,9 +25,10 @@ pub struct Assignment{
     pub seconds:u32,
     pub shuffle:bool,
     pub enabled:bool,
+    pub unit:Option<TimeUnit>,
 }
 impl Default for Assignment{
-    fn default()->Self{Self{folder:None,seconds:60,shuffle:true,enabled:true}}
+    fn default()->Self{Self{folder:None,seconds:60,shuffle:true,enabled:true,unit:None}}
 }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(default)]
@@ -49,7 +66,7 @@ impl Settings{
         match fs::read(path){
             Ok(bytes)=>{
                 let mut s:Self=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
-                for a in s.monitors.values_mut(){a.seconds=a.seconds.clamp(1,359999);}
+                for a in s.monitors.values_mut(){a.seconds=a.seconds.clamp(1,MAX_INTERVAL);}
                 Ok(s)
             }
             Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(Self::default()),
@@ -82,6 +99,19 @@ impl Settings{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn interval_units_preserve_seconds_and_bounds(){
+        assert_eq!(TimeUnit::suitable(600),TimeUnit::Minutes);
+        assert_eq!(TimeUnit::suitable(3600),TimeUnit::Hours);
+        assert_eq!(TimeUnit::suitable(61),TimeUnit::Seconds);
+        for seconds in [1,17,60,61,600,3600,359999]{
+            for unit in [TimeUnit::Seconds,TimeUnit::Minutes,TimeUnit::Hours]{
+                assert_eq!(unit.seconds(unit.amount(seconds)),seconds);
+            }
+        }
+        assert_eq!(TimeUnit::Hours.seconds(1000.0),MAX_INTERVAL);
+        assert_eq!(TimeUnit::Minutes.seconds(0.0),1);
+    }
     #[test]
     fn old_preferences_keep_monitor_assignments(){
         let old:Settings=serde_json::from_str(r#"{"english":true,"monitors":{"display":{"folder":"wallpapers","seconds":17,"shuffle":false,"enabled":true}}}"#).unwrap();

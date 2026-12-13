@@ -5,6 +5,7 @@ use std::{collections::{BTreeMap,HashMap},path::PathBuf,sync::{mpsc,Arc,Mutex},t
 #[derive(Clone,Default)]
 pub struct Playback{
     pub current:Option<PathBuf>,
+    attempted:Option<PathBuf>,
     due:Option<Instant>,
     pub error:Option<String>,
     pub empty:bool,
@@ -52,9 +53,9 @@ impl Drop for Slideshow{
 fn configure(state:&mut Snapshot,old:&mut BTreeMap<String,Assignment>,new:BTreeMap<String,Assignment>){
     state.playback.retain(|id,p|{
         let Some(next)=new.get(id) else{return false};
-        if old.get(id)!=Some(next){
+        if old.get(id).is_none_or(|a|a.folder!=next.folder){*p=Playback::default();}
+        else if old.get(id).is_some_and(|a|a.seconds!=next.seconds||a.shuffle!=next.shuffle||a.enabled!=next.enabled){
             p.due=None;
-            if old.get(id).is_none_or(|a|a.folder!=next.folder){*p=Playback::default();}
         }
         true
     });
@@ -67,13 +68,15 @@ fn advance(state:&mut Snapshot,assignments:&BTreeMap<String,Assignment>,id:&str)
     let Some(folder)=&a.folder else{return};
     let p=state.playback.entry(id.to_owned()).or_default();
     let result=wallpaper::images(folder).and_then(|files|{
-        let Some(next)=wallpaper::next(&files,p.current.as_deref(),a.shuffle) else{return Ok(None)};
+        let Some(next)=wallpaper::next(&files,p.attempted.as_deref().or(p.current.as_deref()),a.shuffle) else{return Ok(None)};
+        // Advance the selection cursor even if Windows rejects a file.
+        p.attempted=Some(next.clone());
         wallpaper::set(id,&next)?;
         Ok(Some(next))
     });
     match result{
         Ok(Some(path))=>{p.current=Some(path);p.error=None;p.empty=false;}
-        Ok(None)=>{p.current=None;p.error=None;p.empty=true;}
+        Ok(None)=>{p.current=None;p.attempted=None;p.error=None;p.empty=true;}
         Err(e)=>{p.error=Some(e);p.empty=false;}
     }
     p.due=Some(Instant::now()+Duration::from_secs(u64::from(a.seconds.max(1))));
@@ -147,5 +150,10 @@ mod tests{
         configure(&mut state,&mut assignments,new);
         assert!(state.playback["a"].due.is_none());
         assert_eq!(state.playback["b"].due,Some(due));
+        state.playback.get_mut("a").unwrap().due=Some(due);
+        let mut new=assignments.clone();
+        new.get_mut("a").unwrap().unit=Some(crate::settings::TimeUnit::Seconds);
+        configure(&mut state,&mut assignments,new);
+        assert_eq!(state.playback["a"].due,Some(due));
     }
 }
