@@ -14,3 +14,6 @@ Use the existing Windows workflow on development/slint with draft_release disabl
 - Keep a single Windows process outside temporary updater helper, no install or extra runtime.
 
 Do not claim the gate passes until the owner has checked the actual Windows build.
+
+## Candidate evidence — 16 December 2026
+Build #29 on experiment/isolated-folder-dialog passed static/build gates (28 tests, Rustfmt, Clippy without warnings, software-only graph). Native smoke, repeated resource measurements, picker-owner exit and forced picker termination, and owner-reported 6/6 isolated updater scenarios are recorded in [dialog acceptance](ISOLATED-FOLDER-DIALOG.md). These are not a completed full native matrix. The temporary picker process is an intentional exception to the one-process idle contract. No main/development merge or publication. Remaining checks include exact comparable private working set, language correction on the next build, and the not-yet-confirmed native settings/reset/startup, window and monitor cases above.

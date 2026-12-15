@@ -168,6 +168,7 @@ pub struct Request {
 impl Request {
     pub fn start(
         owner: NonZeroIsize,
+        english: bool,
         complete: impl FnOnce(Selection) + Send + 'static,
     ) -> Result<Self, String> {
         let pid = std::process::id();
@@ -203,7 +204,15 @@ impl Request {
                     .map_err(|e| e.to_string())
                     .and_then(|out| {
                         if !out.status.success() {
-                            return Err(format!("Folder dialog exited: {}", out.status));
+                            let message = if english {
+                                "Folder dialog ended unexpectedly"
+                            } else {
+                                "Ordnerdialog unerwartet beendet"
+                            };
+                            return Err(match out.status.code() {
+                                Some(code) => format!("{message} (0x{:08x})", code as u32),
+                                None => message.to_owned(),
+                            });
                         }
                         decode(&out.stdout)
                     });

@@ -323,7 +323,8 @@ impl WallpaperXar {
         let id = id.to_owned();
         self.folder_generation = self.folder_generation.wrapping_add(1);
         let generation = self.folder_generation;
-        match crate::folder_dialog::Request::start(owner, move |result| {
+        let english = self.settings.english;
+        match crate::folder_dialog::Request::start(owner, english, move |result| {
             let _ = slint::invoke_from_event_loop(move || {
                 dispatch(|a| {
                     // Ignore stale completions after shutdown or a failed startup.

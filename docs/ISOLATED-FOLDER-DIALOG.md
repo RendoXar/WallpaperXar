@@ -41,3 +41,24 @@ Use a copy of existing settings in an isolated APPDATA, no reset, autostart chan
 ## Code-quality review #28
 - Successful manual review run 49666634083 (3433f5d). Rustfmt formatted nine Rust files; Clippy completed with seven unique program warnings and one additional test warning, all targeted style/idiom suggestions. Applied formatted output from CI and these eight corrections: const thread-local initializer, integer divisibility, fixed-size UTF-16 decoding, test initialization. No dependency, renderer, updater protocol, UI or settings-format change.
 - Remove temporary review-only dispatch mode and use one ordinary manual experiment build to verify Rustfmt, Clippy with warnings denied, all tests and Windows executable. The extra gate applies only to the experiment branch. No source pushes from CI. Full native resource and update/rollback acceptance still open. No publication.
+
+## Build #29 — measured native results (16 December 2026)
+CI [run 49668027713](https://github.com/RendoXar/WallpaperXar/actions/runs/49668027713), commit 7b47247: Rustfmt, Clippy with warnings denied, software-only graph, 28/28 tests and Windows package passed. Duration 9m49s. No draft.
+
+Owner PowerShell samples, same parent PID:
+| Sample | Total working set (MiB) | Private commit (MiB) | Threads | Handles |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 45.49 | 6.26 | 11 | 279 |
+| 2 | 45.53 | 6.26 | 11 | 279 |
+| 3 | 45.64 | 6.14 | 7 | 280 |
+| 4 | 45.67 | 6.14 | 7 | 280 |
+| 5 | 45.82 | 6.14 | 7 | 280 |
+| 6 | 45.83 | 6.14 | 7 | 280 |
+
+Samples were supplied in sequence after the requested repeated picker/manual-change test; individual phases were not labeled. No sustained commit growth in these samples. Compared with #23 final private commit (13.84 MiB), #29 final is 7.70 MiB lower (55.6%); handles 567 to 280. Workload equivalence is owner-reported, not a controlled benchmark. Total working set is not private working set. Earlier task-manager readings suggest a lower private working set, but the comparable private-working-set counter was not recorded in this final sequence.
+
+- Separate open-picker observation: two WallpaperXar processes, total working sets 44.93 and 71.79 MiB (sum 116.72 MiB; shared pages may be counted twice), handles 280 and 877 respectively. The larger process is consistent with the temporary picker. Not a combined private-memory measurement.
+- Native exit from tray during an open picker: owner confirmed both processes disappear; Get-Process found none. Forced termination of the dialog helper: screenshot shows error feedback and preserved folder assignments; owner confirms main UI remains usable. Reopen is not separately confirmed. Do not repeat the successful exit test.
+- Owner reports 6/6 isolated update/rollback scenarios passed for #29, including 0.5.6 -> 0.6.0 helper transition, old-helper failure, invalid executable, early exit, timeout and double failure (test plan). First upgrade attempt failed to start both replacement and restored application while a separately named 0.5.6 process was running; both share the same single-instance mutex. Retry after closing it passed. Test harness should check executable identity rather than only exact process name. No live release/download path or independent per-assertion transcript verified in this run.
+- Abnormal picker termination originally displayed an English diagnostic in German UI. Next candidate localizes that specific message and retains the numeric exit code. No picker protocol, lifecycle, renderer, updater or settings-format changes. Raw platform errors remain as technical details.
+- Remaining: final candidate build and targeted native language/ordinary picker check, explicit isolated damaged-settings/reset/startup and outstanding UI/monitor checks in SLINT-ACCEPTANCE.md. Resource improvement in private commit is demonstrated; exact matched private-working-set acceptance remains open. Do not claim exhaustive acceptance or publish. Cache experiment follows the accepted baseline.
