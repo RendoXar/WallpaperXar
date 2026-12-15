@@ -18,7 +18,7 @@ Windows x64 · Rust · GPL-3.0-only
 
 WallpaperXar is a portable Windows utility for managing desktop wallpaper slideshows across multiple monitors. Assign a different image folder and interval to each display, then let the slideshow continue in the notification area.
 
-The 0.5.0 source uses the XAR DESIGN MASTER 1.0 seamless design with a compact header and direct multi-monitor workspace.
+The interface follows XAR DESIGN MASTER 1.0 with a compact header and direct multi-monitor workspace. Fractional minute/hour intervals use exact M:SS or H:MM:SS notation; whole units and decimal input remain supported.
 
 ## Features
 

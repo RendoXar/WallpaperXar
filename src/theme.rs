@@ -10,8 +10,6 @@ pub const TITLE: Color32 = Color32::from_rgb(245, 248, 250);
 pub const CYAN: Color32 = Color32::from_rgb(30, 207, 238);
 pub const MUTED: Color32 = Color32::from_rgb(154, 168, 178);
 pub const SUCCESS: Color32 = Color32::from_rgb(107, 221, 130);
-#[allow(dead_code)]
-pub const WARNING: Color32 = Color32::from_rgb(197, 163, 107);
 pub const ERROR: Color32 = Color32::from_rgb(225, 125, 125);
 
 /// Use the system's installed Segoe UI on Windows. Do not redistribute fonts.
@@ -79,10 +77,6 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
-pub fn panel() -> egui::Frame {
-    egui::Frame::default().fill(WINDOW).inner_margin(0)
-}
-
 pub fn footer() -> egui::Frame {
     egui::Frame::default().fill(WINDOW).inner_margin(egui::Margin::symmetric(16, 10))
 }
@@ -145,53 +139,24 @@ pub fn window_icon() -> egui::IconData {
     egui::IconData { rgba, width: SIDE as u32, height: SIDE as u32 }
 }
 
-/// Lightweight geometric UI symbols: no icon font or additional dependencies.
-pub fn symbol(p: &egui::Painter, r: egui::Rect, name: &str, color: Color32) {
-    let at = |x: f32,y: f32| r.min + egui::vec2(x*r.width(),y*r.height());
-    let stroke = Stroke::new(1.5_f32,color);
-    let line = |a,b| { p.line_segment([a,b],stroke); };
-    match name {
-        "image" => {
-            p.rect_stroke(r.shrink(2.0),3,stroke,egui::StrokeKind::Inside);
-            p.circle_filled(at(0.33,0.31),1.6,color);
-            p.add(egui::Shape::line(vec![at(0.13,0.77),at(0.42,0.49),at(0.59,0.65),at(0.76,0.42),at(0.88,0.6)],stroke));
-        }
-        "upload" => {
-            line(at(0.5,0.1),at(0.5,0.68));
-            p.add(egui::Shape::line(vec![at(0.25,0.35),at(0.5,0.1),at(0.75,0.35)],stroke));
-            p.add(egui::Shape::line(vec![at(0.12,0.64),at(0.12,0.88),at(0.88,0.88),at(0.88,0.64)],stroke));
-        }
-        "sliders" => {
-            for (y,x) in [(0.23,0.38),(0.5,0.68),(0.77,0.45)] {
-                line(at(0.08,y),at(0.92,y));
-                p.circle_filled(at(x,y),2.8,PANEL);
-                p.circle_stroke(at(x,y),2.8,stroke);
-            }
-        }
-        "chart" => {
-            for (x,y) in [(0.17,0.63),(0.43,0.4),(0.69,0.16)] {
-                p.rect_stroke(egui::Rect::from_min_max(at(x,y),at(x+0.15,0.9)),1,stroke,egui::StrokeKind::Inside);
-            }
-        }
-        "file" => {
-            p.add(egui::Shape::closed_line(vec![at(0.21,0.08),at(0.58,0.08),at(0.82,0.32),at(0.82,0.91),at(0.21,0.91)],stroke));
-            p.add(egui::Shape::line(vec![at(0.58,0.08),at(0.58,0.32),at(0.82,0.32)],stroke));
-        }
-        "zoom" => {
-            p.circle_stroke(at(0.42,0.42),r.width()*0.26,stroke);
-            line(at(0.61,0.61),at(0.87,0.87));
-            line(at(0.29,0.42),at(0.55,0.42));
-            line(at(0.42,0.29),at(0.42,0.55));
-        }
-        _ => {}
-    }
+/// Lightweight monitor symbol; no icon font or additional dependencies.
+pub fn monitor_icon(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    let at = |x: f32, y: f32| r.min + egui::vec2(x * r.width(), y * r.height());
+    let stroke = Stroke::new(1.5, TITLE);
+    let p = ui.painter();
+    p.rect_stroke(egui::Rect::from_min_max(at(0.08, 0.13), at(0.92, 0.69)),
+        2, stroke, egui::StrokeKind::Inside);
+    p.line_segment([at(0.5, 0.69), at(0.5, 0.88)], stroke);
+    p.line_segment([at(0.28, 0.88), at(0.72, 0.88)], stroke);
 }
 
-#[allow(dead_code)]
-pub fn section(ui: &mut egui::Ui, name: &str, text: &str) {
-    ui.horizontal(|ui| {
-        let (r,_) = ui.allocate_exact_size(egui::vec2(22.0,22.0),egui::Sense::hover());
-        symbol(ui.painter(),r,name,TITLE);
-        heading(ui,text);
-    });
+/// Read-only path field, aligned to the left with the shared field visuals.
+pub fn path_field(ui: &mut egui::Ui, path: &str, width: f32) {
+    let mut display = path.to_owned();
+    ui.add_sized([width, 32.0],
+        egui::TextEdit::singleline(&mut display)
+            .interactive(false)
+            .desired_width(width))
+        .on_hover_text(path);
 }

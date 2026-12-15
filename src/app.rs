@@ -24,6 +24,32 @@ fn t<'a>(english:bool,de:&'a str,en:&'a str)->&'a str{if english{en}else{de}}
 fn unit_label(en:bool,unit:TimeUnit)->&'static str{
     match unit{TimeUnit::Seconds=>t(en,"Sekunden","Seconds"),TimeUnit::Minutes=>t(en,"Minuten","Minutes"),TimeUnit::Hours=>t(en,"Stunden","Hours")}
 }
+/// Represent the stored whole seconds exactly in the selected display unit.
+fn format_interval(amount: f64, unit: TimeUnit) -> String {
+    let seconds = unit.seconds(amount);
+    match unit {
+        TimeUnit::Seconds => seconds.to_string(),
+        TimeUnit::Minutes if seconds % 60 == 0 => (seconds / 60).to_string(),
+        TimeUnit::Minutes => format!("{}:{:02}", seconds / 60, seconds % 60),
+        TimeUnit::Hours if seconds % 3600 == 0 => (seconds / 3600).to_string(),
+        TimeUnit::Hours => format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60),
+    }
+}
+
+/// Accept exact clock notation or the existing decimal-unit input.
+fn parse_interval(input: &str, unit: TimeUnit) -> Option<f64> {
+    let input = input.trim();
+    if !input.contains(':') {
+        return input.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite());
+    }
+    let parts: Vec<u32> = input.split(':').map(str::parse).collect::<Result<_, _>>().ok()?;
+    let seconds = match (unit, parts.as_slice()) {
+        (TimeUnit::Minutes, [m, s]) if *s < 60 => m.checked_mul(60)?.checked_add(*s)?,
+        (TimeUnit::Hours, [h, m, s]) if *m < 60 && *s < 60 => h.checked_mul(3600)?.checked_add(m * 60)?.checked_add(*s)?,
+        _ => return None,
+    };
+    Some(unit.amount(seconds))
+}
 impl WallpaperXar{
     pub fn new(cc:&eframe::CreationContext<'_>)->Self{
         let (settings,status,error)=match Settings::load(){Ok(s)=>(s,String::new(),false),Err(e)=>(Settings::default(),e,true)};
@@ -128,19 +154,22 @@ impl eframe::App for WallpaperXar{
                 for (i,m) in snapshot.monitors.iter().enumerate(){
                     let a=self.settings.monitors.entry(m.id.clone()).or_default();
                     let p=snapshot.playback.get(&m.id);
-                    theme::panel().show(ui,|ui|{
+                    ui.scope(|ui|{
                         ui.horizontal(|ui|{
-                            theme::section(ui,"image",&format!("{} {}   ·   {} × {}",t(en,"Monitor","Display"),i+1,m.width,m.height));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{ui.checkbox(&mut a.enabled,t(en,"Aktiv","Enabled"));});
+                            theme::monitor_icon(ui);
+                            theme::heading(ui,&format!("{} {}",t(en,"Monitor","Display"),i+1));
+                            ui.label(RichText::new(format!("{} × {}",m.width,m.height)).color(theme::MUTED));
+                            ui.add_space(16.0);
+                            ui.checkbox(&mut a.enabled,t(en,"Aktiv","Enabled"));
                         });
                         ui.add_enabled_ui(a.enabled,|ui|{
                             ui.label(RichText::new(t(en,"Bilderordner","Image folder")).font(theme::bold(14.0)));
-                            let path=a.folder.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||t(en,"Ordner wählen …","Choose folder …").to_owned());
+                            let path=a.folder.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||t(en,"Kein Ordner ausgewählt","No folder selected").to_owned());
                             ui.horizontal(|ui|{
                                 let choose=t(en,"Ordner wählen …","Choose folder …");
-                                let width=(ui.available_width()-190.0).max(64.0);
-                                ui.add_sized([width,32.0],egui::Label::new(&path).truncate()).on_hover_text(&path);
-                                if ui.button(choose).clicked(){
+                                let width=(ui.available_width()-160.0).clamp(64.0,520.0);
+                                theme::path_field(ui,&path,width);
+                                if ui.add_sized([152.0,32.0],egui::Button::new(choose)).clicked(){
                                     if let Some(dir)=rfd::FileDialog::new().pick_folder(){a.folder=Some(dir);}
                                 }
                             });
@@ -151,8 +180,14 @@ impl eframe::App for WallpaperXar{
                                 let factor=f64::from(old_unit.factor());
                                 // Display-unit changes never alter the canonical duration.
                                 let decimals=if old_unit==TimeUnit::Seconds{0}else{4};
-                                if ui.add(egui::DragValue::new(&mut amount).range(1.0/factor..=f64::from(MAX_INTERVAL)/factor)
-                                    .max_decimals(decimals).speed(0.1)).changed(){
+                                let interval=egui::DragValue::new(&mut amount)
+                                    .range(1.0/factor..=f64::from(MAX_INTERVAL)/factor)
+                                    .min_decimals(0).max_decimals(decimals).speed(0.1)
+                                    .custom_formatter(move |value,_| format_interval(value,old_unit))
+                                    .custom_parser(move |value| parse_interval(value,old_unit));
+                                if ui.add_sized([100.0,32.0],interval)
+                                    .on_hover_text(t(en,"Ganze Einheiten, Dezimalzahl oder M:SS / H:MM:SS","Whole units, decimal number or M:SS / H:MM:SS"))
+                                    .changed(){
                                     a.seconds=old_unit.seconds(amount);
                                     a.unit=Some(old_unit);
                                 }
@@ -164,8 +199,9 @@ impl eframe::App for WallpaperXar{
                                     }
                                 });
                                 if unit!=old_unit{a.unit=Some(unit);}
+                                ui.add_space(8.0);
                                 ui.checkbox(&mut a.shuffle,t(en,"Zufällig","Shuffle"));
-                                if ui.add_enabled(a.folder.is_some(),egui::Button::new(t(en,"Nächstes Bild","Next image"))).clicked(){advance.push(m.id.clone());}
+                                if ui.add_enabled(a.folder.is_some(),egui::Button::new(t(en,"Nächstes Bild","Next image")).min_size(egui::vec2(128.0,32.0))).clicked(){advance.push(m.id.clone());}
                             });
                             if let Some(p)=p{
                                 if let Some(path)=&p.current{ui.label(RichText::new(path.file_name().unwrap_or_default().to_string_lossy()).color(theme::MUTED));}
@@ -174,7 +210,7 @@ impl eframe::App for WallpaperXar{
                             }
                         });
                     });
-                    ui.add_space(20.0);
+                    ui.add_space(24.0);
                 }
                 if snapshot.monitors.is_empty(){ui.label(t(en,"Keine aktiven Monitore erkannt.","No active monitors detected."));}
                 if let Some(error)=&snapshot.monitor_error{ui.label(RichText::new(error).color(theme::ERROR));}
@@ -273,5 +309,32 @@ impl eframe::App for WallpaperXar{
     fn on_exit(&mut self,_:Option<&eframe::glow::Context>){
         self.slideshow.send(SlideCommand::Quit);
         self.save();
+    }
+}
+
+#[cfg(test)]
+mod interval_display_tests {
+    use super::*;
+
+    #[test]
+    fn displays_whole_and_fractional_units_readably() {
+        assert_eq!(format_interval(10.0, TimeUnit::Minutes), "10");
+        assert_eq!(format_interval(TimeUnit::Hours.amount(MAX_INTERVAL), TimeUnit::Hours), "99:59:59");
+        assert_eq!(format_interval(TimeUnit::Minutes.amount(61), TimeUnit::Minutes), "1:01");
+        assert_eq!(format_interval(TimeUnit::Hours.amount(3601), TimeUnit::Hours), "1:00:01");
+    }
+
+    #[test]
+    fn displayed_values_round_trip_without_changing_seconds() {
+        for seconds in [1, 59, 60, 61, 600, 3599, 3600, 3601, MAX_INTERVAL] {
+            for unit in [TimeUnit::Seconds, TimeUnit::Minutes, TimeUnit::Hours] {
+                let display = format_interval(unit.amount(seconds), unit);
+                assert_eq!(unit.seconds(parse_interval(&display, unit).unwrap()), seconds);
+            }
+        }
+        assert_eq!(TimeUnit::Hours.seconds(parse_interval("1,5", TimeUnit::Hours).unwrap()), 5400);
+        assert_eq!(TimeUnit::Minutes.seconds(parse_interval("1.5", TimeUnit::Minutes).unwrap()), 90);
+        assert!(parse_interval("1:60", TimeUnit::Minutes).is_none());
+        assert!(parse_interval("1:00:60", TimeUnit::Hours).is_none());
     }
 }
