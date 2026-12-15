@@ -18,6 +18,8 @@ Windows x64 · Rust · GPL-3.0-only
 
 WallpaperXar ist ein portables Windows-Werkzeug für Desktophintergrund-Diashows auf mehreren Monitoren. Jeder Bildschirm kann einen eigenen Bilderordner und ein eigenes Wechselintervall erhalten. Die Diashow läuft auch im Infobereich weiter.
 
+Der Quellstand 0.5.0 verwendet das nahtlose Design nach XAR DESIGN MASTER 1.0 mit kompaktem Header und direkter Multi-Monitor-Arbeitsfläche.
+
 ## Funktionen
 
 | Bereich | Möglichkeiten |

@@ -3,8 +3,8 @@
 Read [shared RendoXar agent rules](https://github.com/RendoXar/RendoXar/blob/main/AGENTS.md), then this file. Other docs only when relevant.
 
 ## Baseline (15 December 2026)
-- Cargo.toml 0.4.2, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
-- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI is the shared design direction for future approved UI work, not a claim that the existing release already conforms.
+- Cargo.toml 0.5.0, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
+- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI 0.5.0 is implemented in the source; verify Windows CI, native UI acceptance and release status before claiming completion. The previously published release is 0.4.2 until 0.5.0 is explicitly published.
 - No redesign or release initiated by documentation cleanup.
 
 ## Product contract

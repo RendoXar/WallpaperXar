@@ -134,26 +134,19 @@ impl Updater{
     }
 }
 
-/// Native child viewport, embedded fallback on platforms that do not support it.
+/// Center the program-owned settings in the main window; preserve updater actions.
 pub fn settings_window(ctx:&egui::Context,open:&mut bool,title:&str,mut contents:impl FnMut(&mut egui::Ui)){
     if !*open{return;}
-    let mut keep=true;
-    ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("xar-system-settings"),
-        egui::ViewportBuilder::default().with_title(title).with_icon(crate::theme::window_icon())
-            .with_inner_size([500.0,570.0]).with_min_inner_size([420.0,380.0]),
-        |child,class|{
-            if class==egui::ViewportClass::Embedded{
-                egui::Window::new(title).open(&mut keep).default_width(470.0).show(child,|ui|{
-                    egui::ScrollArea::vertical().show(ui,|ui|contents(ui));
-                });
-            }else{
-                if child.input(|i|i.viewport().close_requested()){keep=false;}
-                egui::CentralPanel::default().frame(egui::Frame::default().fill(crate::theme::WINDOW).inner_margin(18)).show(child,|ui|{
-                    egui::ScrollArea::vertical().show(ui,|ui|contents(ui));
-                });
-            }
+    let height=(ctx.screen_rect().height()-110.0).max(180.0);
+    egui::Window::new(title)
+        .id(egui::Id::new("xar-system-settings"))
+        .open(open)
+        .anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO)
+        .collapsible(false).resizable(false).default_width(470.0)
+        .show(ctx,|ui|{
+            ui.set_max_width(470.0);
+            egui::ScrollArea::vertical().max_height(height).show(ui,|ui|contents(ui));
         });
-    *open=keep;
 }
 
 fn write_new(path:&Path,bytes:&[u8])->Result<()>{
