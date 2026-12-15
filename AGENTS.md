@@ -2,6 +2,9 @@
 
 Read [shared RendoXar agent rules](https://github.com/RendoXar/RendoXar/blob/main/AGENTS.md), then this file. Other docs only when relevant.
 
+## Isolated full-application memory experiment
+- This branch only: compare system allocator and pinned mimalloc v2, with/without native surface destruction. See [experiment protocol](docs/FULL-MEMORY-EXPERIMENT.md). No release, no production adoption, no working-set trimming. The development/slint baseline remains unchanged. This branch is not the production candidate.
+
 ## Development candidate — 0.6.0 (15 December 2026)
 - Slint 1.17.1 software-only port; no egui/eframe/Glow in production source. Existing settings, playback, native tray and update helper retained. No working-set trimming. See [native acceptance](docs/SLINT-ACCEPTANCE.md). Native acceptance, dependency-graph check, Windows build and release approval remain pending. Published main baseline below remains 0.5.6.
 

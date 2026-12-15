@@ -6,6 +6,10 @@ license = "GPL-3.0-only"
 description = "Local multi-monitor wallpaper slideshow"
 repository = "https://github.com/RendoXar/WallpaperXar"
 
+[features]
+# Experimental only: alternate Rust heap allocator, no global C allocator override.
+memory-mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys"]
+
 [dependencies]
 slint = { version = "=1.17.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "unstable-winit-030"] }
 rfd = "=0.15.3"
@@ -16,6 +20,10 @@ sha2 = "=0.10.9"
 rand = "0.9"
 
 [target.'cfg(windows)'.dependencies]
+# Pin the Rust wrapper AND native implementation. Deliberately use v2 rather than
+# Litecord's v3.3.2, which has reported Windows thread-teardown crashes.
+mimalloc = { version = "=0.1.52", optional = true, default-features = false, features = ["v2"] }
+libmimalloc-sys = { version = "=0.1.49", optional = true, default-features = false, features = ["v2"] }
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_System_Threading", "Win32_Security", "Win32_UI_WindowsAndMessaging"] }
 tray-icon = { version = "=0.21.2", default-features = false }
 

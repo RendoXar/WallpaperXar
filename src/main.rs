@@ -8,6 +8,11 @@ mod wallpaper;
 #[cfg(windows)]
 mod desktop;
 
+// Test-branch only. Without the feature the original system allocator is used.
+#[cfg(all(windows, feature = "memory-mimalloc"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use slint::ComponentHandle;
 slint::include_modules!();
 
