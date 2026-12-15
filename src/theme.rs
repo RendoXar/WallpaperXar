@@ -185,7 +185,7 @@ pub fn interval_style(ui: &mut egui::Ui) {
 }
 
 #[derive(Clone, Copy)]
-pub enum Icon { Folder, Next, Refresh, Settings }
+pub enum Icon { Folder, Next, Refresh, Settings, Close }
 
 /// Draw a compact icon in a real egui button (including keyboard focus).
 pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str, accent: bool) -> egui::Response {
@@ -218,6 +218,10 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str, accent: bool) -> 
             p.add(egui::Shape::line(points,stroke));
             p.add(egui::Shape::line(vec![end+egui::vec2(-4.0,-1.0),end,end+egui::vec2(0.0,4.0)],stroke));
         }
+        Icon::Close => {
+            p.line_segment([at(0.18,0.18),at(0.82,0.82)],stroke);
+            p.line_segment([at(0.82,0.18),at(0.18,0.82)],stroke);
+        }
         Icon::Settings => {
             let points=(0..32).map(|i|{
                 let a=i as f32*std::f32::consts::TAU/32.0;
@@ -231,8 +235,8 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str, accent: bool) -> 
     response
 }
 
-/// Global playback switch: same action/state as the tray controls.
-pub fn playback_switch(ui: &mut egui::Ui, running: bool, label: &str) -> egui::Response {
+/// Shared compact toggle for playback and preferences.
+pub fn toggle_switch(ui: &mut egui::Ui, running: bool, label: &str) -> egui::Response {
     let response = ui.add_sized([38.0, CONTROL_HEIGHT], egui::Button::new("").frame(false))
         .on_hover_text(label);
     response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), running, label));
@@ -245,4 +249,45 @@ pub fn playback_switch(ui: &mut egui::Ui, running: bool, label: &str) -> egui::R
     let x = if running {track.right()-10.0} else {track.left()+10.0};
     p.circle_filled(egui::pos2(x,track.center().y),7.0,if running {Color32::from_rgb(4,22,30)} else {MUTED});
     response
+}
+
+ 
+/// Preference rows share the playback switch's geometry and keyboard behavior.
+pub fn preference_toggle(ui: &mut egui::Ui, label: &str, value: &mut bool) -> bool {
+    let mut changed=false;
+    ui.horizontal(|ui|{
+        ui.label(egui::RichText::new(label).size(13.0));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+            if toggle_switch(ui,*value,label).clicked(){*value=!*value;changed=true;}
+        });
+    });
+    changed
+}
+
+/// Text navigation with an underline only on the active tab.
+pub fn settings_tab(ui: &mut egui::Ui, label: &str, active: bool) -> egui::Response {
+    let response=ui.add(egui::Button::new(egui::RichText::new(label).size(13.0)
+        .color(if active {CYAN} else {MUTED})).frame(false));
+    if active || response.has_focus() {
+        let r=response.rect;
+        ui.painter().line_segment([r.left_bottom()+egui::vec2(4.0,-1.0),r.right_bottom()+egui::vec2(-4.0,-1.0)],Stroke::new(1.0,CYAN));
+    }
+    response
+}
+
+/// Fixed-width settings shell; only the content area can scroll.
+pub fn settings_window(ctx: &egui::Context, mut contents: impl FnMut(&mut egui::Ui, f32)) {
+    let screen=ctx.screen_rect();
+    let width=(screen.width()-48.0).clamp(240.0,440.0);
+    let body_height=(screen.height()-150.0).clamp(100.0,240.0);
+    egui::Window::new("WallpaperXar settings")
+        .id(egui::Id::new("xar-system-settings"))
+        .anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO)
+        .title_bar(false).collapsible(false).resizable(false)
+        .frame(egui::Frame::window(&ctx.style()).fill(WINDOW).inner_margin(12))
+        .default_width(width)
+        .show(ctx,|ui|{
+            ui.set_width(width);
+            contents(ui,body_height);
+        });
 }

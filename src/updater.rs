@@ -102,10 +102,14 @@ impl Updater{
     pub fn available(&self)->bool{matches!(self.state,State::Available(_)|State::Ready(_))}
     pub fn error(&mut self,e:impl ToString){self.state=State::Error(e.to_string());}
     pub fn ui(&mut self,ui:&mut egui::Ui,en:bool,automatic:&mut bool,can_install:bool)->bool{
-        ui.label(egui::RichText::new(t(en,"Softwareaktualisierung","Software update")).strong().color(crate::theme::CYAN));
-        ui.label(format!("{} {VERSION}",t(en,"Installierte Version:","Installed version:")));
-        ui.checkbox(automatic,t(en,"Beim Programmstart nach Updates suchen","Check for updates on launch"));
-        ui.label(egui::RichText::new(t(en,"Nur öffentliche Releases · Installation nach Zustimmung","Published releases only · installation requires approval")).small().color(crate::theme::MUTED));
+        ui.horizontal(|ui|{
+            ui.label(egui::RichText::new(t(en,"Installierte Version","Installed version")).size(13.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                ui.label(egui::RichText::new(VERSION).font(crate::theme::bold(13.0)));
+            });
+        });
+        crate::theme::preference_toggle(ui,t(en,"Beim Programmstart nach Updates suchen","Check for updates on launch"),automatic);
+        ui.add_space(6.0);
         let mut download_offer=None;
         let mut install=false;
         match &self.state{
@@ -126,27 +130,13 @@ impl Updater{
         if ui.add_enabled(self.receiver.is_none()&&!matches!(self.state,State::Ready(_)),egui::Button::new(t(en,"Nach Updates suchen","Check for updates"))).clicked(){self.start_check(ui.ctx());}
         if let Some(offer)=download_offer{self.run(ui.ctx(),State::Downloading,move||match download(offer){Ok(p)=>State::Ready(p),Err(e)=>State::Error(e.to_string())});}
         if matches!(self.state,State::Ready(_))&&ui.button(t(en,"Download verwerfen","Discard download")).clicked(){self.state=State::Idle;install=false;}
+        ui.label(egui::RichText::new(t(en,"Nur öffentliche Releases · Installation nach Zustimmung","Published releases only · installation requires approval")).small().color(crate::theme::MUTED));
         install
     }
     pub fn install(&mut self,en:bool)->Result<()>{
         let State::Ready(p)=&self.state else{return Err("No verified update".into());};
         stage(p,en)
     }
-}
-
-/// Center the program-owned settings in the main window; preserve updater actions.
-pub fn settings_window(ctx:&egui::Context,open:&mut bool,title:&str,mut contents:impl FnMut(&mut egui::Ui)){
-    if !*open{return;}
-    let height=(ctx.screen_rect().height()-110.0).max(180.0);
-    egui::Window::new(title)
-        .id(egui::Id::new("xar-system-settings"))
-        .open(open)
-        .anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO)
-        .collapsible(false).resizable(false).default_width(470.0)
-        .show(ctx,|ui|{
-            ui.set_max_width(470.0);
-            egui::ScrollArea::vertical().max_height(height).show(ui,|ui|contents(ui));
-        });
 }
 
 fn write_new(path:&Path,bytes:&[u8])->Result<()>{

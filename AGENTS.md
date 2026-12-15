@@ -3,8 +3,8 @@
 Read [shared RendoXar agent rules](https://github.com/RendoXar/RendoXar/blob/main/AGENTS.md), then this file. Other docs only when relevant.
 
 ## Baseline (15 December 2026)
-- Cargo.toml 0.5.2, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
-- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI uses a single direct multi-monitor workspace; 0.5.2 uses product-specific 760 × 540 / 680 × 420 window sizes, 28-unit controls, 4-unit radius, geometric icon actions, flat intervals and a global playback switch instead of a large primary action. Verify Windows CI, native UI acceptance and actual publication status before claiming completion.
+- Cargo.toml 0.5.3, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
+- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI uses a single direct multi-monitor workspace; 0.5.2 uses product-specific 760 × 540 / 680 × 420 window sizes, 28-unit controls, 4-unit radius, geometric icon actions, flat intervals and a global playback switch instead of a large primary action. The project owner visually accepted the 0.5.2 main window; 0.5.3 changes only the settings presentation (General, Updates, Maintenance, shared switches and full-width bounded scroll area). Verify Windows CI, native settings acceptance and actual publication status before claiming completion.
 - No redesign or release initiated by documentation cleanup.
 
 ## Product contract

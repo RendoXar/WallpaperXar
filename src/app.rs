@@ -14,12 +14,15 @@ pub struct WallpaperXar{
     error:bool,
     reset:bool,
     system_settings:bool,
+    settings_tab:SettingsTab,
     updater:crate::updater::Updater,
     #[cfg(windows)] tray:Option<Tray>,
     #[cfg(windows)] autostart:Option<bool>,
     first_frame:bool,
     exiting:bool,
 }
+#[derive(Clone,Copy,PartialEq,Eq,Hash)]
+enum SettingsTab { General, Updates, Maintenance }
 fn t<'a>(english:bool,de:&'a str,en:&'a str)->&'a str{if english{en}else{de}}
 fn unit_label(en:bool,unit:TimeUnit)->&'static str{
     match unit{TimeUnit::Seconds=>t(en,"Sekunden","Seconds"),TimeUnit::Minutes=>t(en,"Minuten","Minutes"),TimeUnit::Hours=>t(en,"Stunden","Hours")}
@@ -56,7 +59,7 @@ impl WallpaperXar{
         let running=settings.start_slideshow && !error;
         let sent_assignments=settings.monitors.clone();
         let slideshow=Slideshow::new(sent_assignments.clone(),running);
-        let mut app=Self{saved:settings.clone(),settings,slideshow,sent_assignments,running,status,error,reset:false,system_settings:false,updater:Default::default(),
+        let mut app=Self{saved:settings.clone(),settings,slideshow,sent_assignments,running,status,error,reset:false,system_settings:false,settings_tab:SettingsTab::General,updater:Default::default(),
             #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,first_frame:true,exiting:false};
         #[cfg(windows)]{
             match Tray::new(cc,app.settings.english,app.slideshow.sender()){Ok(tray)=>{app.tray=Some(tray);},Err(e)=>{app.status=e;app.error=true;}}
@@ -125,7 +128,7 @@ impl eframe::App for WallpaperXar{
                 if theme::icon_button(ui,theme::Icon::Settings,label,available||self.system_settings).clicked(){self.system_settings=true;}
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
                     let label=if self.running{t(en,"Diashow stoppen","Stop slideshow")}else{t(en,"Diashow starten","Start slideshow")};
-                    if theme::playback_switch(ui,self.running,label).clicked(){self.set_running(!self.running);}
+                    if theme::toggle_switch(ui,self.running,label).clicked(){self.set_running(!self.running);}
                     ui.label(RichText::new(if self.running{t(en,"Diashow aktiv","Slideshow running")}else{t(en,"Diashow gestoppt","Slideshow stopped")}).size(13.0).color(if self.running{theme::SUCCESS}else{theme::MUTED}));
                 });
             });
@@ -234,42 +237,87 @@ impl eframe::App for WallpaperXar{
             });
         });
         if self.system_settings{
-            let mut open=self.system_settings;let mut close=false;let mut reset=false;let mut hide=false;let mut install=false;
+            let mut close=false;let mut reset=false;let mut hide=false;let mut install=false;
             let old_language=self.settings.english;
-            crate::updater::settings_window(ctx,&mut open,t(en,"WallpaperXar · Programmeinstellungen","WallpaperXar · Settings"),|ui|{
-                theme::heading(ui,t(en,"Programmeinstellungen","Program settings"));ui.add_space(8.0);
-                ui.label(RichText::new(t(en,"Allgemein","General")).strong().color(theme::TITLE));
-                egui::ComboBox::from_id_salt("settings-language").selected_text(if self.settings.english{"English"}else{"Deutsch"}).show_ui(ui,|ui|{
-                    ui.selectable_value(&mut self.settings.english,false,"Deutsch");
-                    ui.selectable_value(&mut self.settings.english,true,"English");
+            theme::settings_window(ctx,|ui,body_height|{
+                ui.horizontal(|ui|{
+                    ui.label(RichText::new(t(en,"Einstellungen","Settings")).font(theme::bold(16.0)).color(theme::TITLE));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                        close=theme::icon_button(ui,theme::Icon::Close,t(en,"Schließen","Close"),false).clicked();
+                    });
                 });
-                ui.add_space(8.0);
-                ui.label(RichText::new(t(en,"Programmverhalten","Program behavior")).strong().color(theme::TITLE));
-                ui.checkbox(&mut self.settings.start_slideshow,t(en,"Diashow beim Programmstart","Start slideshow on launch"));
-                #[cfg(windows)]{
-                    if let Some(mut enabled)=self.autostart{
-                        if ui.checkbox(&mut enabled,t(en,"Mit Windows starten","Start with Windows")).changed(){
-                            match desktop::set_startup(enabled){
-                                Ok(())=>{self.autostart=Some(enabled);self.status=String::new();self.error=false;}
-                                Err(e)=>{self.status=e;self.error=true;}
+                ui.horizontal(|ui|{
+                    for (tab,label) in [
+                        (SettingsTab::General,t(en,"Allgemein","General")),
+                        (SettingsTab::Updates,t(en,"Updates","Updates")),
+                        (SettingsTab::Maintenance,t(en,"Wartung","Maintenance")),
+                    ]{
+                        if theme::settings_tab(ui,label,self.settings_tab==tab).clicked(){self.settings_tab=tab;}
+                    }
+                });
+                ui.add_space(6.0);
+                let width=ui.available_width();
+                // Reserve the entire dialog width before laying out any individual tab.
+                // Keep the header and footer outside the scroll area.
+                egui::ScrollArea::vertical()
+                    .id_salt(("settings-content",self.settings_tab))
+                    .max_height(body_height).auto_shrink([false,false])
+                    .show(ui,|ui|{
+                        ui.set_width(ui.available_width().min(width));
+                        match self.settings_tab{
+                            SettingsTab::General=>{
+                                ui.horizontal(|ui|{
+                                    ui.label(RichText::new(t(en,"Sprache","Language")).size(13.0));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                        ui.scope(|ui|{
+                                            theme::interval_style(ui);
+                                            egui::ComboBox::from_id_salt("settings-language").width(94.0)
+                                                .selected_text(if self.settings.english{"English"}else{"Deutsch"}).show_ui(ui,|ui|{
+                                                    ui.selectable_value(&mut self.settings.english,false,"Deutsch");
+                                                    ui.selectable_value(&mut self.settings.english,true,"English");
+                                                });
+                                        });
+                                    });
+                                });
+                                ui.label(RichText::new(t(en,"Programmverhalten","Program behavior")).small().color(theme::MUTED));
+                                theme::preference_toggle(ui,t(en,"Diashow beim Programmstart","Start slideshow on launch"),&mut self.settings.start_slideshow);
+                                #[cfg(windows)]{
+                                    if let Some(mut enabled)=self.autostart{
+                                        if theme::preference_toggle(ui,t(en,"Mit Windows starten","Start with Windows"),&mut enabled){
+                                            match desktop::set_startup(enabled){
+                                                Ok(())=>{self.autostart=Some(enabled);self.status=String::new();self.error=false;}
+                                                Err(e)=>{self.status=e;self.error=true;}
+                                            }
+                                        }
+                                    }else{ui.label(RichText::new(t(en,"Autostart nicht verfügbar","Startup unavailable")).color(theme::MUTED));}
+                                    ui.add_enabled_ui(self.tray.is_some(),|ui|{
+                                        theme::preference_toggle(ui,t(en,"Im Tray starten","Start in tray"),&mut self.settings.start_hidden);
+                                        theme::preference_toggle(ui,t(en,"Beim Schließen in den Tray","Close to tray"),&mut self.settings.close_to_tray);
+                                        hide=ui.add(egui::Button::new(t(en,"In den Tray","Hide to tray")).frame(false)).clicked();
+                                    });
+                                }
+                            }
+                            SettingsTab::Updates=>{
+                                install=self.updater.ui(ui,en,&mut self.settings.auto_update,!self.reset);
+                            }
+                            SettingsTab::Maintenance=>{
+                                ui.label(RichText::new(t(en,"Programmeinstellungen zurücksetzen","Reset program settings")).font(theme::bold(14.0)).color(theme::TITLE));
+                                ui.label(RichText::new(t(en,"Entfernt die lokalen WallpaperXar-Einstellungen und die eigene Autostartverknüpfung. Deine Bilder bleiben unverändert.","Removes local WallpaperXar settings and its own startup shortcut. Your images remain unchanged.")).size(13.0).color(theme::MUTED));
+                                ui.add_space(6.0);
+                                reset=ui.button(RichText::new(t(en,"Zurücksetzen","Reset settings")).color(theme::ERROR)).clicked();
                             }
                         }
-                    }else{ui.label(RichText::new(t(en,"Autostart nicht verfügbar","Startup unavailable")).color(theme::MUTED));}
-                    ui.add_enabled_ui(self.tray.is_some(),|ui|{
-                        ui.checkbox(&mut self.settings.start_hidden,t(en,"Im Tray starten","Start in tray"));
-                        ui.checkbox(&mut self.settings.close_to_tray,t(en,"Beim Schließen in den Tray","Close to tray"));
-                        hide=ui.button(t(en,"In den Tray","Hide to tray")).clicked();
                     });
-                }
-                ui.add_space(8.0);
-                install=self.updater.ui(ui,en,&mut self.settings.auto_update,!self.reset);
-                ui.add_space(8.0);
-                ui.label(RichText::new(t(en,"Wartung","Maintenance")).strong().color(theme::TITLE));
-                reset=ui.button(t(en,"Einstellungen zurücksetzen","Reset settings")).clicked();
-                ui.add_space(8.0);
-                close=ui.button(t(en,"Schließen","Close")).clicked();
+                ui.add_space(4.0);
+                ui.horizontal(|ui|{
+                    ui.label(RichText::new("/").font(theme::bold(12.0)).color(theme::CYAN));
+                    ui.label(RichText::new("by RendoXar").font(theme::bold(11.0)).color(theme::TEXT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                        ui.label(RichText::new(if self.saved==self.settings && !self.error{t(en,"Änderungen werden automatisch gespeichert","Changes are saved automatically")}else if self.error{t(en,"Status im Hauptfenster prüfen","Check status in main window")}else{t(en,"Änderungen werden gespeichert","Saving changes")}).small().color(theme::MUTED));
+                    });
+                });
             });
-            self.system_settings=open&&!close&&!reset&&!hide;
+            self.system_settings=!close&&!reset&&!hide;
             if old_language!=self.settings.english{
                 #[cfg(windows)]
                 if let Some(tray)=&self.tray{tray.language(self.settings.english);}

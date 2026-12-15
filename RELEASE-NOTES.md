@@ -1,9 +1,8 @@
-# WallpaperXar 0.5.2 — COMPACT SEAMLESS UI
+# WallpaperXar 0.5.3 — SEAMLESS SETTINGS
 
-- Smaller, resizable utility window; compact icon actions and vertically centered path fields.
-- Flat, readable interval controls with exact seconds retained.
-- Manual mode per monitor: keep the current wallpaper until an explicit Next image action; remember the previous interval.
-- Replace the large playback button with a cyan switch and green running status.
-- Keep existing settings, tray controls and verified-update/recovery behavior. No new dependencies.
+- Compact centered settings with General, Updates and Maintenance tabs.
+- Shared toggle design and full-width, bounded content area; scrolling only when needed.
+- Keep existing language, startup, tray, optional update and confirmed reset actions.
+- Preserve the accepted main window, slideshow, settings storage and verified-update/recovery logic. No new dependencies.
 
 Windows x64. Unsigned; verify SHA256SUMS.txt. No launcher or installer required.
