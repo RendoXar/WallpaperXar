@@ -35,6 +35,29 @@ jobs:
           rustup show active-toolchain
           rustc --version
           cargo --version
+      - name: Cargo cache context
+        id: cache_context
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/isolated-folder-dialog' && !inputs.draft_release
+        shell: pwsh
+        run: |
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+          "cargo_home=$cargoHome" >> $env:GITHUB_OUTPUT
+          "image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
+      - name: Restore Cargo dependency cache
+        id: cargo_cache
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/isolated-folder-dialog' && !inputs.draft_release
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.cache_context.outputs.cargo_home }}/registry
+            target/debug/.fingerprint
+            target/debug/build
+            target/debug/deps
+            target/release/.fingerprint
+            target/release/build
+            target/release/deps
+          key: wallpaperxar-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_context.outputs.image }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', '.cargo/config') }}
       - name: Verify locked dependencies
         run: cargo metadata --locked --format-version 1 --no-deps
       - name: Verify software-only dependency graph
@@ -92,6 +115,31 @@ jobs:
           path: release/
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare dependency-only cache
+        id: prepare_cache
+        if: steps.cargo_cache.outcome == 'success' && steps.cargo_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # Package and tests are already uploaded or completed. Do not cache our own crate.
+          cargo clean --locked -p wallpaperxar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clean --locked -p wallpaperxar --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save Cargo dependency cache
+        if: steps.prepare_cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.cache_context.outputs.cargo_home }}/registry
+            target/debug/.fingerprint
+            target/debug/build
+            target/debug/deps
+            target/release/.fingerprint
+            target/release/build
+            target/release/deps
+          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
   draft:
     if: github.event_name == 'push' || inputs.draft_release
     needs: windows
