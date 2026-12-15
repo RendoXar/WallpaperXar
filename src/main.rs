@@ -8,10 +8,17 @@ mod slideshow;
 mod theme;
 mod wallpaper;
 #[cfg(windows)]
+mod memory_probe;
+#[cfg(windows)]
 mod desktop;
 
 fn main() -> eframe::Result<()> {
     if updater::helper_mode(){return Ok(());}
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--xar-memory-probe")){
+        if let Err(e)=memory_probe::run(){desktop::show_error(&format!("Memory probe: {e}"));}
+        return Ok(());
+    }
     #[cfg(windows)]
     let _instance=match desktop::Instance::acquire(){
         Ok(Some(guard))=>guard,
