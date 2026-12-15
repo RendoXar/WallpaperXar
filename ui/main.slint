@@ -34,7 +34,6 @@ component IconAction inherits Rectangle {
     in property <bool> danger: false;
     callback clicked;
     width: 28px; height: 28px;
-    min-width: 28px; min-height: 28px;
     horizontal-stretch: 0; vertical-stretch: 0;
     border-radius: 4px;
     background: touch.has-hover && root.enabled ? (root.danger ? #983039 : #233039) : transparent;
@@ -276,9 +275,9 @@ export component MainWindow inherits Window {
         }
         HorizontalLayout {
             x: parent.width - 108px; y: 9px; width: 102px; height: 26px; spacing: 2px;
-            IconAction { symbol: @image-url("../assets/ui/minimize.svg"); label: root.english ? "Minimize" : "Minimieren"; width:32px; height:25px; min-height:25px; clicked => {root.window-command(0);} }
-            IconAction { symbol: root.maximized ? @image-url("../assets/ui/restore.svg") : @image-url("../assets/ui/maximize.svg"); label: root.english ? "Maximize / restore" : "Maximieren / Wiederherstellen"; width:32px; height:25px; min-height:25px; clicked => {root.window-command(1);} }
-            IconAction { symbol: @image-url("../assets/ui/close.svg"); label: root.english ? "Close" : "Schließen"; danger:true; width:32px; height:25px; min-height:25px; clicked => {root.request-close();} }
+            IconAction { symbol: @image-url("../assets/ui/minimize.svg"); label: root.english ? "Minimize" : "Minimieren"; width:32px; height:25px; clicked => {root.window-command(0);} }
+            IconAction { symbol: root.maximized ? @image-url("../assets/ui/restore.svg") : @image-url("../assets/ui/maximize.svg"); label: root.english ? "Maximize / restore" : "Maximieren / Wiederherstellen"; width:32px; height:25px; clicked => {root.window-command(1);} }
+            IconAction { symbol: @image-url("../assets/ui/close.svg"); label: root.english ? "Close" : "Schließen"; danger:true; width:32px; height:25px; clicked => {root.request-close();} }
         }
     }
 
