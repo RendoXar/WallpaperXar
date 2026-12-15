@@ -1,5 +1,5 @@
 //! Event-driven Slint controller. The playback worker owns scheduling and image changes.
-use crate::{MainWindow,MonitorView,settings::{Settings,Assignment,TimeUnit,MAX_INTERVAL},
+use crate::{MainWindow,MonitorView,settings::{Settings,Assignment,TimeUnit},
     slideshow::{Slideshow,Command as SlideCommand}};
 use slint::{ComponentHandle,Model,ModelRc,VecModel,winit_030::{WinitWindowAccessor,EventResult,winit}};
 use std::{cell::RefCell,collections::BTreeMap,rc::{Rc,Weak}};
@@ -341,6 +341,7 @@ impl WallpaperXar{
 #[cfg(test)]
 mod interval_display_tests {
     use super::*;
+    use crate::settings::MAX_INTERVAL;
 
     #[test]
     fn displays_whole_and_fractional_units_readably() {

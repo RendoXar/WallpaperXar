@@ -26,6 +26,44 @@ component Heading inherits Label { font-size: 19px; font-weight: 700; color: Xar
 component Action inherits Button {
     min-height: 28px;
 }
+component IconAction inherits Rectangle {
+    in property <image> symbol;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> accent: false;
+    in property <bool> danger: false;
+    callback clicked;
+    width: 28px; height: 28px;
+    min-width: 28px; min-height: 28px;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    border-radius: 4px;
+    background: touch.has-hover && root.enabled ? (root.danger ? #983039 : #233039) : transparent;
+    border-width: root.enabled && (touch.has-hover || keys.has-focus) ? 1px : 0px;
+    border-color: root.danger ? #e17d7d : Xar.cyan;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled {root.clicked();} }
+    forward-focus: keys;
+    Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 16px; height: 16px; source: root.symbol;
+        colorize: !root.enabled ? Xar.muted : (root.accent || touch.has-hover || keys.has-focus ? Xar.cyan : Xar.text);
+        opacity: root.enabled ? 1 : 0.5;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {keys.focus();root.clicked();}
+    }
+    keys := FocusScope {
+        x: 0px; y: 0px; width: 0px; height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {root.clicked();return accept;}
+            return reject;
+        }
+    }
+}
 // Standard widgets mutate their own in-out properties on user input. Restore
 // authoritative model values on callbacks and subsequent external changes.
 component BoundCheck inherits CheckBox {
@@ -120,7 +158,7 @@ component MonitorRow inherits Rectangle {
                     text: root.monitor.folder; overflow: elide; color: root.monitor.enabled ? Xar.text : Xar.muted;
                 }
             }
-            Action { text: root.english ? "Folder…" : "Ordner…"; enabled: root.interactive && root.monitor.enabled;
+            IconAction { symbol: @image-url("../assets/ui/folder.svg"); label: root.english ? "Choose image folder" : "Bilderordner wählen"; enabled: root.interactive && root.monitor.enabled;
                 clicked => {root.folder-change(root.monitor.id);}
             }
         }
@@ -145,8 +183,8 @@ component MonitorRow inherits Rectangle {
                 enabled: root.interactive && root.monitor.enabled; value: root.monitor.shuffle;
                 edited(v) => {entry.commit-edit();root.shuffle-change(root.monitor.id,v);}
             }
-            Action {
-                text: root.english ? "Next" : "Weiter";
+            IconAction {
+                symbol: @image-url("../assets/ui/next.svg"); label: root.english ? "Next image" : "Nächstes Bild";
                 enabled: root.interactive && root.monitor.enabled && root.monitor.has-folder;
                 clicked => {root.next-image(root.monitor.id);}
             }
@@ -209,8 +247,10 @@ export component MainWindow inherits Window {
     callback request-close();
     callback window-command(int);
 
-    Rectangle {
-        height: 44px; width: parent.width;
+    // Slint centers elements with an explicit size unless their position is bound.
+    // Header, workspace and footer must have disjoint, anchored geometry.
+    header := Rectangle {
+        x: 0px; y: 0px; height: 44px; width: parent.width;
         Image { x: 14px; y: 8px; width: 28px; height: 28px; source: @image-url("../assets/xar-mark.svg"); }
         HorizontalLayout {
             x: 50px; y: 0px; height: 44px; width: parent.width - 180px; spacing: 0px;
@@ -219,7 +259,8 @@ export component MainWindow inherits Window {
             Muted { text: "   " + root.version; font-size: 11px; horizontal-stretch: 1; }
         }
         TouchArea {
-            width: parent.width - 112px; height: parent.height;
+            x: 0px; y: 0px; width: parent.width - 112px; height: parent.height;
+            enabled: !root.settings-open && !root.reset-open;
             property <bool> drag-started: false;
             pointer-event(event) => {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {self.drag-started=false;}
@@ -235,21 +276,21 @@ export component MainWindow inherits Window {
         }
         HorizontalLayout {
             x: parent.width - 108px; y: 9px; width: 102px; height: 26px; spacing: 2px;
-            Action { text: "−"; min-width: 32px; clicked => {root.window-command(0);} }
-            Action { text: "□"; min-width: 32px; clicked => {root.window-command(1);} }
-            Action { text: "×"; min-width: 32px; clicked => {root.request-close();} }
+            IconAction { symbol: @image-url("../assets/ui/minimize.svg"); label: root.english ? "Minimize" : "Minimieren"; width:32px; height:25px; min-height:25px; clicked => {root.window-command(0);} }
+            IconAction { symbol: root.maximized ? @image-url("../assets/ui/restore.svg") : @image-url("../assets/ui/maximize.svg"); label: root.english ? "Maximize / restore" : "Maximieren / Wiederherstellen"; width:32px; height:25px; min-height:25px; clicked => {root.window-command(1);} }
+            IconAction { symbol: @image-url("../assets/ui/close.svg"); label: root.english ? "Close" : "Schließen"; danger:true; width:32px; height:25px; min-height:25px; clicked => {root.request-close();} }
         }
     }
 
     Rectangle {
-        x: 12px; y: 50px; width: parent.width - 24px; height: 32px;
+        x: 12px; y: header.y + header.height + 6px; width: parent.width - 24px; height: 32px;
         HorizontalLayout {
             Heading { text: root.english ? "Displays" : "Monitore"; horizontal-stretch: 1; }
-            Action { text: "↻"; enabled:!root.settings-open&&!root.reset-open; clicked => {root.refresh-displays();} }
+            IconAction { symbol: @image-url("../assets/ui/refresh.svg"); label: root.english ? "Refresh displays" : "Monitore aktualisieren"; enabled: !root.settings-open && !root.reset-open; clicked => {root.refresh-displays();} }
         }
     }
     ScrollView {
-        x: 12px; y: 88px; width: parent.width - 24px; height: max(0px, parent.height - 88px - footer.height - 6px);
+        x: 12px; y: header.y + header.height + 44px; width: parent.width - 24px; height: max(0px, footer.y - self.y - 6px);
         VerticalLayout {
             spacing: 12px;
             for item in root.monitors: MonitorRow {
@@ -275,19 +316,22 @@ export component MainWindow inherits Window {
                 height:32px; spacing:8px;
                 Label {text:"/";color:Xar.cyan;font-size:16px;font-weight:700;}
                 Label {text:"by RendoXar";font-size:12px;font-weight:700;}
-                Action {
-                    text: root.update-available ? (root.english ? "Update available" : "Update verfügbar") : "⚙";
-                    enabled:!root.settings-open&&!root.reset-open;
+                IconAction {
+                    symbol: @image-url("../assets/ui/settings.svg");
+                    label: root.update-available ? (root.english ? "Update available – settings" : "Update verfügbar – Einstellungen") : (root.english ? "Settings" : "Einstellungen");
+                    accent:root.update-available;
+                    enabled: !root.settings-open && !root.reset-open;
                     clicked => {root.settings-open=true;}
                 }
                 Rectangle {horizontal-stretch:1;}
                 Label {text:root.running ? (root.english ? "Slideshow running" : "Diashow aktiv") : (root.english ? "Slideshow stopped" : "Diashow gestoppt");color:root.running ? Xar.success : Xar.muted;}
-                BoundSwitch {value:root.running;enabled:!root.settings-open&&!root.reset-open;edited(v)=>{root.playback-changed(v);}}
+                BoundSwitch {value:root.running;enabled: !root.settings-open && !root.reset-open;edited(v)=>{root.playback-changed(v);}}
             }
         }
     }
 
     if root.settings-open: Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
         background: #00000066;
         TouchArea { }
         Rectangle {
@@ -299,7 +343,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     height:30px;
                     Heading {text:root.english ? "Settings" : "Einstellungen";horizontal-stretch:1;}
-                    Action {text:"×";clicked=>{root.settings-open=false;}}
+                    IconAction {symbol:@image-url("../assets/ui/close.svg");label:root.english ? "Close settings" : "Einstellungen schließen";clicked=>{root.settings-open=false;}}
                 }
                 HorizontalLayout {
                     height:30px;spacing:6px;
@@ -365,6 +409,7 @@ export component MainWindow inherits Window {
         }
     }
     if root.reset-open: Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
         background:#00000066;
         TouchArea { }
         Rectangle {
