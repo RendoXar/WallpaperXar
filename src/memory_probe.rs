@@ -264,7 +264,7 @@ mod software {
 
             Text {
                 x: 14px; y: 0px; height: 44px;
-                text: "X"; color: #1ecfee; font-size: 25px; font-weight: 700; vertical-alignment: center;
+                text: "X"; color: rgb(30, 207, 238); font-size: 25px; font-weight: 700; vertical-alignment: center;
             }
             Text {
                 x: 43px; y: 0px; height: 44px;
@@ -272,7 +272,7 @@ mod software {
             }
             Text {
                 x: 152px; y: 0px; height: 44px;
-                text: "Xar"; color: #1ecfee; font-size: 22px; font-weight: 700; vertical-alignment: center;
+                text: "Xar"; color: rgb(30, 207, 238); font-size: 22px; font-weight: 700; vertical-alignment: center;
             }
             Text {
                 x: 198px; y: 0px; height: 44px;
