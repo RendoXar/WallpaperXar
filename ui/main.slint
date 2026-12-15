@@ -1,4 +1,4 @@
-import { Button, CheckBox, ComboBox, ScrollView, Switch } from "std-widgets.slint";
+import { Button, CheckBox, ScrollView } from "std-widgets.slint";
 
 export struct MonitorView {
     id: string, title: string, resolution: string, folder: string, has-folder: bool,
@@ -24,7 +24,36 @@ component Label inherits Text {
 component Muted inherits Label { color: Xar.muted; font-size: 12px; }
 component Heading inherits Label { font-size: 19px; font-weight: 700; color: Xar.title; }
 component Action inherits Button {
-    min-height: 28px;
+    min-height: 28px; max-height: 28px;
+    vertical-stretch: 0;
+}
+component SettingsTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked;
+    height: 28px;
+    horizontal-stretch: 1;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {root.clicked();}
+    forward-focus: keys;
+    Label {
+        text: root.label;
+        color: root.selected || touch.has-hover || keys.has-focus ? Xar.cyan : Xar.muted;
+        horizontal-alignment: center;
+    }
+    Rectangle {
+        x: 4px; y: parent.height - 2px; width: parent.width - 8px; height: 1px;
+        background: root.selected || keys.has-focus ? Xar.cyan : transparent;
+    }
+    touch := TouchArea { clicked => {keys.focus();root.clicked();} }
+    keys := FocusScope {
+        x: 0px; y: 0px; width: 0px; height: 0px;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {root.clicked();return accept;}
+            return reject;
+        }
+    }
 }
 component IconAction inherits Rectangle {
     in property <image> symbol;
@@ -72,34 +101,136 @@ component BoundCheck inherits CheckBox {
     changed value => {root.checked=root.value;}
     toggled => {root.edited(root.checked);root.checked=root.value;}
 }
-component BoundSwitch inherits Switch {
+// Match the approved compact cyan switch; callbacks keep the host model authoritative.
+component BoundSwitch inherits Rectangle {
     in property <bool> value;
+    in property <bool> enabled: true;
+    in property <string> label;
     callback edited(bool);
-    checked: root.value;
-    changed value => {root.checked=root.value;}
-    toggled => {root.edited(root.checked);root.checked=root.value;}
+    width: 38px; height: 28px;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.value;
+    accessible-action-default => {if root.enabled {root.edited(!root.value);}}
+    forward-focus: keys;
+    Rectangle {
+        x: 0px; y: 4px; width: 38px; height: 20px;
+        border-radius: 10px;
+        background: root.value ? Xar.cyan : Xar.border;
+        opacity: root.enabled ? 1 : 0.45;
+        border-width: root.enabled && (touch.has-hover || keys.has-focus) ? 1px : 0px;
+        border-color: Xar.cyan;
+        Rectangle {
+            x: root.value ? 21px : 3px; y: 3px; width: 14px; height: 14px;
+            border-radius: 7px;
+            background: root.value ? #04161e : Xar.muted;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {keys.focus();root.edited(!root.value);}
+    }
+    keys := FocusScope {
+        x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {root.edited(!root.value);return accept;}
+            return reject;
+        }
+    }
 }
-component BoundChoice inherits ComboBox {
+
+// Flat, keyboard-accessible selector shared by interval and language controls.
+component BoundChoice inherits Rectangle {
+    in property <[string]> model;
     in property <int> selection;
+    in property <bool> enabled: true;
+    in property <string> label;
     callback edited(int);
-    current-index: root.selection;
-    changed selection => {root.current-index=root.selection;}
-    selected => {root.edited(root.current-index);root.current-index=root.selection;}
+    width: 112px; height: 28px;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    background: root.enabled && (touch.has-hover || keys.has-focus) ? #192026 : transparent;
+    border-radius: 4px;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: root.model[root.selection];
+    accessible-expandable: true;
+    accessible-action-expand => {if root.enabled {popup.show();}}
+    forward-focus: keys;
+    Label {
+        x: 5px; y: 0px; width: parent.width - 23px; height: parent.height;
+        text: root.model[root.selection]; overflow: elide;
+        color: root.enabled ? Xar.text : Xar.muted;
+    }
+    Image {
+        x: parent.width - 16px; y: 8px; width: 12px; height: 12px;
+        source: @image-url("../assets/ui/chevron.svg");
+        colorize: root.enabled ? Xar.muted : Xar.border;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {keys.focus();popup.show();}
+    }
+    keys := FocusScope {
+        x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.UpArrow {root.edited(max(0, root.selection - 1));return accept;}
+            if event.text == Key.DownArrow {root.edited(min(root.model.length - 1, root.selection + 1));return accept;}
+            if event.text == " " || event.text == "\n" {popup.show();return accept;}
+            return reject;
+        }
+    }
+    popup := PopupWindow {
+        x: 0px; y: root.height;
+        width: root.width; height: root.model.length * 28px + 8px;
+        close-policy: close-on-click-outside;
+        forward-focus: popup-keys;
+        popup-keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.UpArrow {root.edited(max(0, root.selection - 1));return accept;}
+                if event.text == Key.DownArrow {root.edited(min(root.model.length - 1, root.selection + 1));return accept;}
+                if event.text == Key.Return || event.text == Key.Escape {popup.close();return accept;}
+                return reject;
+            }
+            Rectangle {
+                background: Xar.panel; border-color: Xar.border; border-width: 1px; border-radius: 4px;
+                VerticalLayout {
+                    padding: 4px; spacing: 0px; alignment: start;
+                    for item[index] in root.model: Rectangle {
+                        height: 28px;
+                        background: item-touch.has-hover || index == root.selection ? #14343e : transparent;
+                        Label {x: 5px; width: parent.width - 10px; height: parent.height; text: item; color: index == root.selection ? Xar.cyan : Xar.text;}
+                        item-touch := TouchArea {
+                            clicked => {root.edited(index);popup.close();}
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 component IntervalEntry inherits Rectangle {
     in property <string> value;
     in property <bool> enabled;
     callback commit(string);
-    min-width: 76px; max-width: 94px; height: 28px;
-    background: Xar.field; border-width: 1px; border-radius: 4px;
-    border-color: input.has-focus ? Xar.cyan : Xar.border;
+    width: 72px; height: 28px;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    background: input.has-focus ? #192026 : transparent;
+    border-radius: 4px;
+    Rectangle {
+        x: 3px; y: parent.height - 1px; width: max(0px, parent.width - 6px); height: 1px;
+        background: input.has-focus ? Xar.cyan : Xar.border;
+    }
     public function commit-edit() {
         if input.text != root.value {root.commit(input.text);input.text=root.value;}
     }
     changed value => {input.text=root.value;}
     input := TextInput {
-        x:6px; width:parent.width - 12px; height:parent.height;
+        x:5px; y:0px; width:max(0px, parent.width - 10px); height:parent.height;
         single-line:true; enabled:root.enabled;
         font-size:13px; color:root.enabled ? Xar.text : Xar.muted;
         selection-background-color:#14343e;
@@ -117,7 +248,7 @@ component Pref inherits HorizontalLayout {
     callback changed(bool);
     spacing: 8px; min-height: 30px;
     Label { text: root.label; horizontal-stretch: 1; }
-    BoundSwitch { value: root.checked; enabled: root.enabled; edited(v) => {root.changed(v);} }
+    BoundSwitch { value: root.checked; label: root.label; enabled: root.enabled; edited(v) => {root.changed(v);} }
 }
 
 component MonitorRow inherits Rectangle {
@@ -165,6 +296,7 @@ component MonitorRow inherits Rectangle {
             height: 32px; spacing: 8px;
             Muted { text: root.english ? "Interval" : "Intervall"; }
             entry := IntervalEntry {
+                width: root.monitor.mode == 3 ? 0px : 72px;
                 visible:root.monitor.mode!=3;
                 enabled:root.interactive && root.monitor.enabled && root.monitor.mode!=3;
                 value:root.monitor.interval;
@@ -172,7 +304,7 @@ component MonitorRow inherits Rectangle {
             }
             BoundChoice {
                 model: root.english ? ["Seconds","Minutes","Hours","Manual"] : ["Sekunden","Minuten","Stunden","Manuell"];
-                selection: root.monitor.mode; enabled: root.interactive && root.monitor.enabled;
+                selection: root.monitor.mode; label: root.english ? "Interval unit" : "Intervalleinheit"; enabled: root.interactive && root.monitor.enabled;
                 horizontal-stretch: 0;
                 edited(index) => {entry.commit-edit();root.mode-change(root.monitor.id,index);}
             }
@@ -290,8 +422,10 @@ export component MainWindow inherits Window {
     }
     ScrollView {
         x: 12px; y: header.y + header.height + 44px; width: parent.width - 24px; height: max(0px, footer.y - self.y - 6px);
+        horizontal-scrollbar-policy: always-off;
+        viewport-width: self.visible-width;
         VerticalLayout {
-            spacing: 12px;
+            alignment: start; spacing: 12px;
             for item in root.monitors: MonitorRow {
                 monitor: item; english: root.english; interactive:!root.settings-open&&!root.reset-open;
                 enabled-change(id,value) => {root.monitor-enabled(id,value);}
@@ -324,7 +458,7 @@ export component MainWindow inherits Window {
                 }
                 Rectangle {horizontal-stretch:1;}
                 Label {text:root.running ? (root.english ? "Slideshow running" : "Diashow aktiv") : (root.english ? "Slideshow stopped" : "Diashow gestoppt");color:root.running ? Xar.success : Xar.muted;}
-                BoundSwitch {value:root.running;enabled: !root.settings-open && !root.reset-open;edited(v)=>{root.playback-changed(v);}}
+                BoundSwitch {value:root.running;label:root.english ? "Slideshow" : "Diashow";enabled: !root.settings-open && !root.reset-open;edited(v)=>{root.playback-changed(v);}}
             }
         }
     }
@@ -346,22 +480,24 @@ export component MainWindow inherits Window {
                 }
                 HorizontalLayout {
                     height:30px;spacing:6px;
-                    for tab[i] in [root.english ? "General" : "Allgemein","Updates",root.english ? "Maintenance" : "Wartung"]: Action {
-                        text:tab;primary:root.settings-tab==i;
+                    for tab[i] in [root.english ? "General" : "Allgemein","Updates",root.english ? "Maintenance" : "Wartung"]: SettingsTab {
+                        label:tab;selected:root.settings-tab==i;
                         clicked=>{root.settings-tab=i;}
                     }
                 }
                 ScrollView {
                     vertical-stretch:1;
+                    horizontal-scrollbar-policy: always-off;
+                    viewport-width: self.visible-width;
                     VerticalLayout {
-                        spacing:8px;
+                        alignment: start; spacing:8px;
                         if root.settings-tab==0: VerticalLayout {
-                            spacing:6px;
+                            alignment: start; spacing:6px;
                             HorizontalLayout {
                                 height:32px;
                                 Label {text:root.english ? "Language" : "Sprache";horizontal-stretch:1;}
                                 BoundChoice {
-                                    model:["Deutsch","English"];selection:root.english ? 1 : 0;
+                                    model:["Deutsch","English"];selection:root.english ? 1 : 0;label:root.english ? "Language" : "Sprache";
                                     horizontal-stretch:0;
                                     edited(index)=>{root.preference-changed(0,index==1);}
                                 }
@@ -374,7 +510,7 @@ export component MainWindow inherits Window {
                             Action {text:root.english ? "Hide to tray" : "In den Tray";enabled:root.tray-available;clicked=>{root.hide-to-tray();}}
                         }
                         if root.settings-tab==1: VerticalLayout {
-                            spacing:8px;
+                            alignment: start; spacing:8px;
                             HorizontalLayout {
                                 Label {text:root.english ? "Installed version" : "Installierte Version";horizontal-stretch:1;}
                                 Label {text:root.version;font-weight:700;}
@@ -387,14 +523,20 @@ export component MainWindow inherits Window {
                                 Action {text:root.english ? "Install & restart" : "Installieren & neu starten";primary:true;clicked=>{root.update-action(3);}}
                                 Action {text:root.english ? "Discard" : "Verwerfen";clicked=>{root.update-action(2);}}
                             }
-                            if root.can-check: Action {text:root.english ? "Check for updates" : "Nach Updates suchen";clicked=>{root.update-action(0);}}
+                            if root.can-check: HorizontalLayout {
+                                Action {text:root.english ? "Check for updates" : "Nach Updates suchen";clicked=>{root.update-action(0);}}
+                                Rectangle {horizontal-stretch:1;}
+                            }
                             Muted {text:root.english ? "Published releases only · installation requires approval" : "Nur öffentliche Releases · Installation nach Zustimmung";wrap:word-wrap;}
                         }
                         if root.settings-tab==2: VerticalLayout {
-                            spacing:8px;
+                            alignment: start; spacing:8px;
                             Label {text:root.english ? "Reset program settings" : "Programmeinstellungen zurücksetzen";font-weight:700;}
                             Muted {text:root.english ? "Removes local WallpaperXar settings and its own startup shortcut. Your images remain unchanged." : "Entfernt die lokalen WallpaperXar-Einstellungen und die eigene Autostartverknüpfung. Deine Bilder bleiben unverändert.";wrap:word-wrap;}
-                            Action {text:root.english ? "Reset settings" : "Zurücksetzen";clicked=>{root.settings-open=false;root.reset-open=true;}}
+                            HorizontalLayout {
+                                Action {text:root.english ? "Reset settings" : "Zurücksetzen";clicked=>{root.settings-open=false;root.reset-open=true;}}
+                                Rectangle {horizontal-stretch:1;}
+                            }
                         }
                     }
                 }

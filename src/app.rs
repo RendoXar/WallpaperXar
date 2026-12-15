@@ -57,6 +57,7 @@ pub struct WallpaperXar{
     #[cfg(windows)] tray:Option<Tray>,
     #[cfg(windows)] autostart:Option<bool>,
     hidden:bool,
+    last_window_size:slint::LogicalSize,
     folder_pending:bool,
     booted:bool,
     open_requested:bool,
@@ -71,7 +72,7 @@ impl WallpaperXar{
         let rows=Rc::new(VecModel::from(Vec::<MonitorView>::new()));
         ui.set_monitors(ModelRc::from(rows.clone()));
         let mut app=Self{ui:ui.as_weak(),rows,saved:settings.clone(),settings,slideshow,sent_assignments,status,error,updater:Default::default(),
-            #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,hidden:false,folder_pending:false,booted:false,open_requested:false,exiting:false};
+            #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,hidden:false,last_window_size:slint::LogicalSize::new(760.,540.),folder_pending:false,booted:false,open_requested:false,exiting:false};
         #[cfg(windows)]{
             match Tray::new(app.settings.english,app.slideshow.sender()){Ok(tray)=>app.tray=Some(tray),Err(e)=>app.fail(e)}
             match desktop::startup_enabled(){Ok(enabled)=>app.autostart=Some(enabled),Err(e)=>app.fail(e)}
@@ -295,17 +296,39 @@ impl WallpaperXar{
     fn show(&mut self){
         if self.exiting{return;}
         self.open_requested=true;
-        self.hidden=false;
-        if let Some(ui)=self.ui.upgrade(){
+        let Some(ui)=self.ui.upgrade()else{return;};
+        let window=ui.window();
+        if self.hidden{
+            // The winit adapter recalculates preferred geometry when a hidden
+            // component is shown again. Restore the last usable logical size
+            // explicitly instead of leaving the UI at a transient layout size.
             if let Err(e)=ui.show(){self.fail(e);return;}
-            ui.window().set_minimized(false);
-            ui.window().with_winit_window(|w|w.focus_window());
+            window.set_minimized(false);
+            if !window.is_maximized(){
+                window.set_size(self.last_window_size);
+            }
+            // Synchronize the scene even if the native size did not change and
+            // Windows therefore does not deliver another resize notification.
+            let size=window.size().to_logical(window.scale_factor());
+            if size.width>=680. && size.height>=420.{
+                if let Err(e)=window.try_dispatch_event(slint::platform::WindowEvent::Resized{size}){self.fail(e);}
+            }
+            self.hidden=false;
+        }else{
+            window.set_minimized(false);
         }
         self.render();
+        window.request_redraw();
+        window.with_winit_window(|w|w.focus_window());
     }
     fn hide(&mut self){
-        #[cfg(windows)] if self.tray.is_some(){
+        #[cfg(windows)] if self.tray.is_some()&&!self.hidden{
             if let Some(ui)=self.ui.upgrade(){
+                let window=ui.window();
+                let size=window.size().to_logical(window.scale_factor());
+                if !window.is_maximized() && size.width>=680. && size.height>=420.{
+                    self.last_window_size=size;
+                }
                 self.save();ui.set_settings_open(false);ui.set_reset_open(false);
                 match ui.hide(){Ok(())=>self.hidden=true,Err(e)=>{self.fail(e);self.render();}}
             }
