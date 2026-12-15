@@ -126,8 +126,11 @@ fn window(phase:&Arc<AtomicU8>,visible_phase:u8,hide_first:bool)->Result<()>{
     Ok(())
 }
 
-pub fn run()->Result<PathBuf>{
-    let path=std::env::current_exe()?.with_file_name(format!("memory-probe-{}.csv",std::process::id()));
+pub fn run()->Result<PathBuf>{run_probe("memory-probe-opengl",window)}
+pub fn run_software()->Result<PathBuf>{run_probe("memory-probe-software",software::window)}
+
+fn run_probe(prefix:&str,show_window:fn(&Arc<AtomicU8>,u8,bool)->Result<()>)->Result<PathBuf>{
+    let path=std::env::current_exe()?.with_file_name(format!("{prefix}-{}.csv",std::process::id()));
     let mut file=OpenOptions::new().write(true).create_new(true).open(&path)?;
     writeln!(file,"elapsed_s,phase,pid,working_set_bytes,private_working_set_bytes,private_commit_bytes,cpu_percent_machine")?;
     let phase=Arc::new(AtomicU8::new(0));
@@ -160,10 +163,10 @@ pub fn run()->Result<PathBuf>{
     };
     let result=(||->Result<()>{
         thread::sleep(PERIOD);
-        window(&phase,1,true)?;
+        show_window(&phase,1,true)?;
         phase.store(3,Ordering::SeqCst);
         thread::sleep(PERIOD);
-        window(&phase,4,false)?;
+        show_window(&phase,4,false)?;
         phase.store(5,Ordering::SeqCst);
         thread::sleep(PERIOD);
         phase.store(7,Ordering::SeqCst);
@@ -174,4 +177,173 @@ pub fn run()->Result<PathBuf>{
     sampler.join().map_err(|_|"Measurement thread failed")??;
     result?;
     Ok(path)
+}
+
+
+// Slint experiment only; the production app and its egui UI stay untouched.
+// The backend selection is explicit and GPU rendering features are disabled.
+mod software {
+    use super::*;
+    use slint::ComponentHandle;
+    use std::{cell::Cell,rc::Rc};
+
+    slint::slint! {
+        import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+
+        component MonitorRow inherits Rectangle {
+            in property <string> monitor-title;
+            height: 126px;
+            Text {
+                x: 0px; y: 0px; width: 18px; height: 24px;
+                text: "▣"; color: #e5eaed; font-size: 15px;
+                vertical-alignment: center;
+            }
+            Text {
+                x: 24px; y: 0px; height: 24px;
+                text: root.monitor-title; color: #f5f8fa; font-size: 14px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                x: 112px; y: 0px; height: 24px;
+                text: "3440 × 1440"; color: #9aa8b2; font-size: 12px;
+                vertical-alignment: center;
+            }
+            CheckBox {
+                x: root.width - 78px; y: 0px; width: 78px; height: 24px;
+                text: "Aktiv"; checked: true;
+            }
+            Rectangle {
+                x: 0px; y: 30px; width: root.width - 34px; height: 28px;
+                background: #0a0f13; border-color: #313b43; border-width: 1px; border-radius: 4px;
+                Text {
+                    x: 9px; width: parent.width - 18px; height: parent.height;
+                    text: "C:/WallpaperXar/Diagnostic"; color: #e5eaed;
+                    font-size: 13px; vertical-alignment: center;
+                }
+            }
+            Text {
+                x: root.width - 26px; y: 30px; width: 24px; height: 28px;
+                text: "▱"; color: #e5eaed; font-size: 18px;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text {
+                x: 0px; y: 64px; height: 28px;
+                text: "Intervall"; color: #9aa8b2; font-size: 13px; vertical-alignment: center;
+            }
+            LineEdit {
+                x: 57px; y: 64px; width: 48px; height: 28px; text: "10";
+            }
+            ComboBox {
+                x: 112px; y: 64px; width: 98px; height: 28px;
+                model: ["Minuten", "Sekunden", "Stunden", "Manuell"]; current-index: 0;
+            }
+            CheckBox {
+                x: root.width - 111px; y: 64px; width: 84px; height: 28px;
+                text: "Zufällig"; checked: false;
+            }
+            Text {
+                x: root.width - 24px; y: 64px; width: 24px; height: 28px;
+                text: "▷"; color: #e5eaed; font-size: 18px;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text {
+                x: 0px; y: 97px; height: 20px;
+                text: "Aktuelles Bild: diagnostic.webp"; color: #9aa8b2; font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+
+        export component ProbeWindow inherits Window {
+            title: "WallpaperXar software memory probe";
+            width: 760px;
+            height: 540px;
+            no-frame: true;
+            background: #11171c;
+            default-font-family: "Segoe UI";
+            default-font-size: 14px;
+
+            Text {
+                x: 14px; y: 0px; height: 44px;
+                text: "X"; color: #1ecfee; font-size: 25px; font-weight: 700; vertical-alignment: center;
+            }
+            Text {
+                x: 43px; y: 0px; height: 44px;
+                text: "Wallpaper"; color: #f5f8fa; font-size: 22px; font-weight: 700; vertical-alignment: center;
+            }
+            Text {
+                x: 152px; y: 0px; height: 44px;
+                text: "Xar"; color: #1ecfee; font-size: 22px; font-weight: 700; vertical-alignment: center;
+            }
+            Text {
+                x: 198px; y: 0px; height: 44px;
+                text: "0.5.6 software probe"; color: #9aa8b2; font-size: 11px; vertical-alignment: center;
+            }
+            Text {
+                x: 12px; y: 54px; height: 30px;
+                text: "Monitore"; color: #f5f8fa; font-size: 19px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            MonitorRow { x: 12px; y: 93px; width: root.width - 24px; monitor-title: "Monitor 1"; }
+            MonitorRow { x: 12px; y: 233px; width: root.width - 24px; monitor-title: "Monitor 2"; }
+            Text {
+                x: 12px; y: 386px; width: root.width - 24px; height: 28px;
+                text: "Automatische Messung – bitte das Fenster nicht schließen.";
+                color: #e5eaed; font-size: 13px; vertical-alignment: center;
+            }
+            Text {
+                x: 12px; y: root.height - 34px; height: 28px;
+                text: "/  by RendoXar"; color: #e5eaed; font-size: 12px; font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                x: 130px; y: root.height - 34px; height: 28px;
+                text: "Diagnose · keine produktiven Änderungen"; color: #9aa8b2; font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    fn finish(weak:slint::Weak<ProbeWindow>,phase:Arc<AtomicU8>,completed:Rc<Cell<bool>>){
+        phase.store(6,Ordering::SeqCst);
+        if let Some(ui)=weak.upgrade(){
+            if ui.hide().is_ok(){completed.set(true);}
+        }
+        let _=slint::quit_event_loop();
+    }
+
+    pub(super) fn window(phase:&Arc<AtomicU8>,visible_phase:u8,hide_first:bool)->Result<()>{
+        phase.store(6,Ordering::SeqCst);
+        // Select only on the first window. The same Slint platform is reused on reopening.
+        if hide_first{
+            slint::BackendSelector::new().backend_name("winit".into())
+                .renderer_name("software".into()).select()?;
+        }
+        let ui=ProbeWindow::new()?;
+        ui.window().on_close_requested(||slint::CloseRequestResponse::KeepWindowShown);
+        ui.show()?;
+        phase.store(visible_phase,Ordering::SeqCst);
+        let weak=ui.as_weak();
+        let phase_for_timer=Arc::clone(phase);
+        let completed=Rc::new(Cell::new(false));
+        let done=Rc::clone(&completed);
+        slint::Timer::single_shot(PERIOD,move||{
+            if hide_first{
+                if let Some(ui)=weak.upgrade(){
+                    if ui.hide().is_ok(){
+                        phase_for_timer.store(2,Ordering::SeqCst);
+                        slint::Timer::single_shot(PERIOD,move||finish(weak,phase_for_timer,done));
+                        return;
+                    }
+                }
+                let _=slint::quit_event_loop();
+            }else{
+                finish(weak,phase_for_timer,done);
+            }
+        });
+        // Keep the event loop alive during the hidden phase without polling.
+        slint::run_event_loop_until_quit()?;
+        if !completed.get(){return Err("Software probe did not complete its planned transition".into());}
+        drop(ui);
+        Ok(())
+    }
 }

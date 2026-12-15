@@ -15,9 +15,17 @@ mod desktop;
 fn main() -> eframe::Result<()> {
     if updater::helper_mode(){return Ok(());}
     #[cfg(windows)]
-    if std::env::args_os().nth(1).as_deref()==Some(std::ffi::OsStr::new("--xar-memory-probe")){
-        if let Err(e)=memory_probe::run(){desktop::show_error(&format!("Memory probe: {e}"));}
-        return Ok(());
+    {
+        let arg=std::env::args_os().nth(1);
+        let result=match arg.as_deref().and_then(|a|a.to_str()){
+            Some("--xar-memory-probe")=>Some(memory_probe::run()),
+            Some("--xar-software-probe")=>Some(memory_probe::run_software()),
+            _=>None,
+        };
+        if let Some(result)=result{
+            if let Err(e)=result{desktop::show_error(&format!("Memory probe: {e}"));}
+            return Ok(());
+        }
     }
     #[cfg(windows)]
     let _instance=match desktop::Instance::acquire(){
