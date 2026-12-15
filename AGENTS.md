@@ -1,0 +1,18 @@
+# WallpaperXar — current developer entry
+
+Read [shared RendoXar agent rules](https://github.com/RendoXar/RendoXar/blob/main/AGENTS.md), then this file. Other docs only when relevant.
+
+## Baseline (15 December 2026)
+- Cargo.toml 0.4.2, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
+- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI is the shared design direction for future approved UI work, not a claim that the existing release already conforms.
+- No redesign or release initiated by documentation cleanup.
+
+## Product contract
+Independent monitor assignments, image folders, intervals, shuffle and playback controls; local only. Original wallpaper files untouched. Same-process playback thread; optional Windows startup shortcut is the owned integration, not a service. Preserve monitor-specific state, product-specific preferences and reset boundaries.
+Use actual task workflow, not ImageXar's guided menus. Keep Windows integration tests isolated from productive settings and shortcuts.
+
+## Targeted references and delivery
+- [README](README.md) for user-facing capabilities, limits and build; synchronize German README on public changes.
+- app/chrome/theme: UI; desktop/wallpaper/slideshow: Windows integration and playback; settings: persistence; updater: optional updates.
+- [Product storage specifics](docs/XAR-CLEAN-STORAGE.md); shared [Updater Standard](https://github.com/RendoXar/RendoXar/blob/main/docs/XAR-UPDATER-STANDARD.md), [historical updater audit](docs/XAR-UPDATER-AUDIT.md). Read recovery details only when working on updater.
+- Inspect existing Cargo.toml and Windows workflow before building. Use existing checks, explicit publication only. Do not copy ImageXar's pinned toolchain/lockfile policy into this product without a concrete task.
