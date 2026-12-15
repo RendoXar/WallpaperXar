@@ -90,20 +90,18 @@ impl WallpaperXar{
     }
 }
 impl eframe::App for WallpaperXar{
-    fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
+    // eframe 0.34 separates non-visual events from visible rendering.
+    fn logic(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
         if self.exiting{self.save();ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;}
         self.updater.poll(ctx,self.settings.auto_update);
-        let first_frame=self.first_frame;
-        let mut reopening=false;
         #[cfg(windows)]{
             let commands=self.tray.as_ref().map(Tray::commands).unwrap_or_default();
             for command in commands{
                 match command{
-                    Command::Open=>{self.in_tray=false;reopening=true;Tray::show(ctx);},
+                    Command::Open=>{self.in_tray=false;Tray::show(ctx);},
                     Command::Exit=>{self.exiting=true;self.set_running(false);ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
                 }
             }
-            if first_frame && self.settings.start_hidden && self.tray.is_some() && !reopening{self.in_tray=true;Tray::hide(ctx);}
             if ctx.input(|i|i.viewport().close_requested()) && !self.exiting && self.settings.close_to_tray && self.tray.is_some(){
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.system_settings=false;
@@ -112,26 +110,25 @@ impl eframe::App for WallpaperXar{
                 self.save();
             }
         }
-        self.first_frame=false;
-        if self.exiting{self.save();return;}
-        // Process tray commands and updater completion before skipping hidden UI work.
-        // Keep the first frame intact for the updater's startup acknowledgement.
-        if !first_frame && !reopening && (self.in_tray || ctx.input(|i|i.viewport().minimized.unwrap_or(false))){
+        if self.exiting || self.in_tray || ctx.input(|i|i.viewport().minimized.unwrap_or(false)){
             self.save();
-            return;
         }
+    }
+    fn ui(&mut self,root:&mut egui::Ui,_:&mut eframe::Frame){
+        if self.exiting || self.in_tray{return;}
+        let ctx=root.ctx().clone();
         let en=self.settings.english;
         let snapshot=self.slideshow.snapshot();
         self.running=snapshot.running;
-        chrome::show(ctx,"WallpaperXar",env!("CARGO_PKG_VERSION"),!en);
+        chrome::show(root,"WallpaperXar",env!("CARGO_PKG_VERSION"),!en);
         let mut advance=Vec::new();
-        egui::TopBottomPanel::bottom("footer").show_separator_line(false).frame(theme::footer()).show(ctx,|ui|{
+        egui::Panel::bottom("footer").resizable(false).show_separator_line(false).frame(theme::footer()).show_inside(root,|ui|{
             if !self.status.is_empty(){
                 ui.add(egui::Label::new(RichText::new(&self.status).color(if self.error{theme::ERROR}else{theme::TEXT})).truncate()).on_hover_text(&self.status);
             }
             ui.horizontal(|ui|{
                 let (mark,_)=ui.allocate_exact_size(egui::vec2(10.0,16.0),egui::Sense::hover());
-                ui.painter().line_segment([mark.left_bottom(),mark.right_top()],egui::Stroke::new(2.5,theme::CYAN));
+                ui.painter().line_segment([mark.left_bottom(),mark.right_top()],egui::Stroke::new(2.5_f32,theme::CYAN));
                 ui.label(RichText::new("by RendoXar").font(theme::bold(12.0)).color(theme::TEXT));
                 let available=self.updater.available();
                 let label=if available{t(en,"Update verfügbar · Einstellungen","Update available · Settings")}else{t(en,"Einstellungen","Settings")};
@@ -143,7 +140,7 @@ impl eframe::App for WallpaperXar{
                 });
             });
         });
-        egui::CentralPanel::default().frame(egui::Frame::default().fill(theme::WINDOW).inner_margin(12)).show(ctx,|ui|{
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(theme::WINDOW).inner_margin(12)).show_inside(root,|ui|{
             ui.horizontal(|ui|{
                 theme::heading(ui,t(en,"Monitore","Displays"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
@@ -165,7 +162,7 @@ impl eframe::App for WallpaperXar{
                 for (i,m) in snapshot.monitors.iter().enumerate(){
                     let a=self.settings.monitors.entry(m.id.clone()).or_default();
                     let p=snapshot.playback.get(&m.id);
-                    ui.push_id(&m.id,|ui|{
+                    ui.scope_builder(egui::UiBuilder::new().id_salt(&m.id),|ui|{
                         ui.horizontal(|ui|{
                             theme::monitor_icon(ui);
                             ui.label(RichText::new(format!("{} {}",t(en,"Monitor","Display"),i+1)).font(theme::bold(14.0)).color(theme::TITLE));
@@ -202,7 +199,7 @@ impl eframe::App for WallpaperXar{
                                             let response=ui.add_sized([width,theme::CONTROL_HEIGHT],interval)
                                                 .on_hover_text(t(en,"Ganze Einheiten, Dezimalzahl oder M:SS / H:MM:SS","Whole units, decimal number or M:SS / H:MM:SS"));
                                             let r=response.rect;
-                                            ui.painter().line_segment([r.left_bottom()+egui::vec2(3.0,-1.0),r.right_bottom()+egui::vec2(-3.0,-1.0)],egui::Stroke::new(1.0,if response.has_focus(){theme::CYAN}else{theme::BORDER}));
+                                            ui.painter().line_segment([r.left_bottom()+egui::vec2(3.0,-1.0),r.right_bottom()+egui::vec2(-3.0,-1.0)],egui::Stroke::new(1.0_f32,if response.has_focus(){theme::CYAN}else{theme::BORDER}));
                                             if response.changed(){a.seconds=old_unit.seconds(amount);a.unit=Some(old_unit);}
                                         }
                                         let mut mode=if a.manual{None}else{Some(old_unit)};
@@ -249,7 +246,7 @@ impl eframe::App for WallpaperXar{
         if self.system_settings{
             let mut close=false;let mut reset=false;let mut hide=false;let mut install=false;
             let old_language=self.settings.english;
-            theme::settings_window(ctx,|ui,body_height|{
+            theme::settings_window(&ctx,|ui,body_height|{
                 ui.horizontal(|ui|{
                     ui.label(RichText::new(t(en,"Einstellungen","Settings")).font(theme::bold(16.0)).color(theme::TITLE));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
@@ -334,7 +331,7 @@ impl eframe::App for WallpaperXar{
             }
             if reset{self.reset=true;}
             #[cfg(windows)]
-            if hide{self.in_tray=true;Tray::hide(ctx);}
+            if hide{self.in_tray=true;Tray::hide(&ctx);}
             if install{
                 self.sync_assignments();
                 self.save();
@@ -353,7 +350,7 @@ impl eframe::App for WallpaperXar{
             egui::Window::new(t(en,"Einstellungen löschen?","Remove settings?"))
                 .id(egui::Id::new("wallpaperxar-reset"))
                 .anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO)
-                .collapsible(false).resizable(false).default_width(420.0).show(ctx,|ui|{
+                .collapsible(false).resizable(false).default_width(420.0).show(&ctx,|ui|{
                 ui.set_max_width(420.0);
                 ui.label(t(en,"Nur WallpaperXar-Einstellungen und der eigene Autostart werden entfernt. Bilder bleiben unverändert.","Only WallpaperXar settings and its startup shortcut are removed. Images are not touched."));
                 ui.horizontal(|ui|{
@@ -377,8 +374,17 @@ impl eframe::App for WallpaperXar{
         self.sync_assignments();
         for id in advance{self.slideshow.send(SlideCommand::Next(id));}
         if !ctx.input(|i|i.pointer.any_down())||ctx.input(|i|i.viewport().close_requested()){self.save();}
-        chrome::resize_edges(ctx);
+        chrome::resize_edges(&ctx);
+        // Keep the first real UI frame and startup acknowledgement before hiding.
         crate::updater::acknowledge_start();
+        if self.first_frame{
+            self.first_frame=false;
+            #[cfg(windows)]
+            if self.settings.start_hidden && self.tray.is_some(){
+                self.in_tray=true;
+                Tray::hide(&ctx);
+            }
+        }
     }
     fn on_exit(&mut self,_:Option<&eframe::glow::Context>){
         self.slideshow.send(SlideCommand::Quit);

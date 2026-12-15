@@ -71,8 +71,9 @@ fn download(offer:Offer)->Result<Package>{
     let base=format!("https://github.com/{REPO}/releases/download/{}",offer.tag);
     let manifest=fetch(&format!("{base}/SHA256SUMS.txt"),16*1024)?;
     let hash=checksum(std::str::from_utf8(&manifest)?,&offer.asset)?;
-    let bytes=fetch(&format!("{base}/{}",offer.asset),MAX_EXE)?;
+    let mut bytes=fetch(&format!("{base}/{}",offer.asset),offer.size)?;
     if bytes.len() as u64!=offer.size||!bytes.starts_with(b"MZ")||sha(&bytes)!=hash{return Err("Update verification failed; original retained".into());}
+    bytes.shrink_to_fit();
     Ok(Package{offer,bytes,hash})
 }
 enum State{Idle,Checking,Current,Available(Offer),Downloading,Ready(Package),Error(String)}
@@ -112,6 +113,7 @@ impl Updater{
         ui.add_space(6.0);
         let mut download_offer=None;
         let mut install=false;
+        let mut discard=false;
         match &self.state{
             State::Idle=>(),
             State::Checking=>{ui.spinner();ui.label(t(en,"Suche läuft …","Checking …"));}
@@ -122,15 +124,21 @@ impl Updater{
             }
             State::Downloading=>{ui.spinner();ui.label(t(en,"Download und Prüfung …","Downloading and verifying …"));}
             State::Ready(p)=>{
-                ui.label(egui::RichText::new(format!("{} {}",t(en,"Geprüft:","Verified:"),p.offer.tag)).color(crate::theme::SUCCESS));
-                install=ui.add_enabled(can_install,crate::theme::primary(t(en,"Installieren & neu starten","Install & restart"))).clicked();
+                ui.label(egui::RichText::new(format!("{} {}",t(en,"Update geprüft:","Update verified:"),p.offer.tag)).size(13.0).color(crate::theme::SUCCESS));
+                ui.horizontal_wrapped(|ui|{
+                    install=ui.add_enabled(can_install,crate::theme::update_install_button(t(en,"Installieren & neu starten","Install & restart"))).clicked();
+                    discard=ui.add(egui::Button::new(egui::RichText::new(t(en,"Verwerfen","Discard")).color(crate::theme::MUTED)).frame(false))
+                        .on_hover_text(t(en,"Download verwerfen","Discard download")).clicked();
+                });
             }
             State::Error(e)=>{ui.label(egui::RichText::new(e).color(crate::theme::ERROR));}
         }
-        if ui.add_enabled(self.receiver.is_none()&&!matches!(self.state,State::Ready(_)),egui::Button::new(t(en,"Nach Updates suchen","Check for updates"))).clicked(){self.start_check(ui.ctx());}
+        if self.receiver.is_none()&&!matches!(self.state,State::Ready(_)){
+            if ui.button(t(en,"Nach Updates suchen","Check for updates")).clicked(){self.start_check(ui.ctx());}
+        }
         if let Some(offer)=download_offer{self.run(ui.ctx(),State::Downloading,move||match download(offer){Ok(p)=>State::Ready(p),Err(e)=>State::Error(e.to_string())});}
-        if matches!(self.state,State::Ready(_))&&ui.button(t(en,"Download verwerfen","Discard download")).clicked(){self.state=State::Idle;install=false;}
-        ui.label(egui::RichText::new(t(en,"Nur öffentliche Releases · Installation nach Zustimmung","Published releases only · installation requires approval")).small().color(crate::theme::MUTED));
+        if discard{self.state=State::Idle;install=false;}
+        ui.add(egui::Label::new(egui::RichText::new(t(en,"Nur öffentliche Releases · Installation nach Zustimmung","Published releases only · installation requires approval")).small().color(crate::theme::MUTED)).wrap());
         install
     }
     pub fn install(&mut self,en:bool)->Result<()>{

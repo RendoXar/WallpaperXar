@@ -45,7 +45,8 @@ fn install_fonts(ctx: &egui::Context) {
 
 pub fn apply(ctx: &egui::Context) {
     install_fonts(ctx);
-    let mut style = (*ctx.style()).clone();
+    ctx.set_theme(egui::Theme::Dark);
+    let mut style = (*ctx.global_style()).clone();
     style.spacing.item_spacing = egui::vec2(6.0, 6.0);
     style.spacing.button_padding = egui::vec2(8.0, 4.0);
     style.spacing.interact_size.y = CONTROL_HEIGHT;
@@ -80,17 +81,18 @@ pub fn apply(ctx: &egui::Context) {
         widget.corner_radius = CornerRadius::same(CONTROL_RADIUS);
     }
     style.visuals = v;
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 pub fn footer() -> egui::Frame {
     egui::Frame::default().fill(WINDOW).inner_margin(egui::Margin::symmetric(12, 6))
 }
 
-pub fn primary(text: &str) -> egui::Button<'_> {
-    egui::Button::new(egui::RichText::new(text).font(bold(14.0)).color(Color32::from_rgb(4, 22, 30)))
-        .fill(CYAN).stroke(Stroke::new(1.0_f32, Color32::from_rgb(100, 235, 250)))
-        .min_size(egui::vec2(136.0, CONTROL_HEIGHT))
+/// Compact, explicit update action; keep the same control height as other settings.
+pub fn update_install_button(text: &str) -> egui::Button<'_> {
+    egui::Button::new(egui::RichText::new(text).size(13.0).color(CYAN))
+        .fill(WINDOW).stroke(Stroke::new(1.0_f32, CYAN))
+        .corner_radius(CONTROL_RADIUS).min_size(egui::vec2(0.0, CONTROL_HEIGHT))
 }
 
 pub fn heading(ui: &mut egui::Ui, text: &str) {
@@ -149,7 +151,7 @@ pub fn window_icon() -> egui::IconData {
 pub fn monitor_icon(ui: &mut egui::Ui) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
     let at = |x: f32, y: f32| r.min + egui::vec2(x * r.width(), y * r.height());
-    let stroke = Stroke::new(1.5, TITLE);
+    let stroke = Stroke::new(1.5_f32, TITLE);
     let p = ui.painter();
     p.rect_stroke(egui::Rect::from_min_max(at(0.08, 0.13), at(0.92, 0.69)),
         2, stroke, egui::StrokeKind::Inside);
@@ -162,7 +164,7 @@ pub fn path_field(ui: &mut egui::Ui, path: &str, width: f32) {
     let (r, response) = ui.allocate_exact_size(egui::vec2(width, CONTROL_HEIGHT), egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, CONTROL_RADIUS, FIELD);
-    p.rect_stroke(r, CONTROL_RADIUS, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(r, CONTROL_RADIUS, Stroke::new(1.0_f32, BORDER), egui::StrokeKind::Inside);
     let clip = egui::Rect::from_min_max(r.min + egui::vec2(10.0, 0.0), r.max - egui::vec2(10.0, 0.0));
     p.with_clip_rect(clip.intersect(ui.clip_rect())).text(
         egui::pos2(clip.left(), r.center().y), egui::Align2::LEFT_CENTER,
@@ -180,7 +182,7 @@ pub fn interval_style(ui: &mut egui::Ui) {
     s.visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
     s.visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
     s.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    s.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, CYAN);
+    s.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, CYAN);
     s.visuals.extreme_bg_color = WINDOW;
 }
 
@@ -197,9 +199,9 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str, accent: bool) -> 
     let at = |x: f32,y: f32| r.min + egui::vec2(x*r.width(),y*r.height());
     let color = if !ui.is_enabled() { MUTED.gamma_multiply(0.55) }
         else if accent || response.hovered() || response.has_focus() { CYAN } else { TEXT };
-    let stroke = Stroke::new(1.5, color);
+    let stroke = Stroke::new(1.5_f32, color);
     if response.hovered() || response.has_focus() {
-        p.rect_stroke(response.rect, CONTROL_RADIUS, Stroke::new(1.0, color), egui::StrokeKind::Inside);
+        p.rect_stroke(response.rect, CONTROL_RADIUS, Stroke::new(1.0_f32, color), egui::StrokeKind::Inside);
     }
     match icon {
         Icon::Folder => {
@@ -244,7 +246,7 @@ pub fn toggle_switch(ui: &mut egui::Ui, running: bool, label: &str) -> egui::Res
     let p=ui.painter();
     p.rect_filled(track, 10, if running { CYAN } else { BORDER });
     if response.hovered() || response.has_focus() {
-        p.rect_stroke(track.expand(2.0), 12, Stroke::new(1.0,CYAN), egui::StrokeKind::Inside);
+        p.rect_stroke(track.expand(2.0), 12, Stroke::new(1.0_f32,CYAN), egui::StrokeKind::Inside);
     }
     let x = if running {track.right()-10.0} else {track.left()+10.0};
     p.circle_filled(egui::pos2(x,track.center().y),7.0,if running {Color32::from_rgb(4,22,30)} else {MUTED});
@@ -270,21 +272,21 @@ pub fn settings_tab(ui: &mut egui::Ui, label: &str, active: bool) -> egui::Respo
         .color(if active {CYAN} else {MUTED})).frame(false));
     if active || response.has_focus() {
         let r=response.rect;
-        ui.painter().line_segment([r.left_bottom()+egui::vec2(4.0,-1.0),r.right_bottom()+egui::vec2(-4.0,-1.0)],Stroke::new(1.0,CYAN));
+        ui.painter().line_segment([r.left_bottom()+egui::vec2(4.0,-1.0),r.right_bottom()+egui::vec2(-4.0,-1.0)],Stroke::new(1.0_f32,CYAN));
     }
     response
 }
 
 /// Fixed-width settings shell; only the content area can scroll.
 pub fn settings_window(ctx: &egui::Context, mut contents: impl FnMut(&mut egui::Ui, f32)) {
-    let screen=ctx.screen_rect();
+    let screen=ctx.content_rect();
     let width=(screen.width()-48.0).clamp(240.0,440.0);
     let body_height=(screen.height()-150.0).clamp(100.0,240.0);
     egui::Window::new("WallpaperXar settings")
         .id(egui::Id::new("xar-system-settings"))
         .anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO)
         .title_bar(false).collapsible(false).resizable(false)
-        .frame(egui::Frame::window(&ctx.style()).fill(WINDOW).inner_margin(12))
+        .frame(egui::Frame::window(&ctx.global_style()).fill(WINDOW).inner_margin(12))
         .default_width(width)
         .show(ctx,|ui|{
             ui.set_width(width);

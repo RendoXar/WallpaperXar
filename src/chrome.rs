@@ -30,9 +30,10 @@ fn button(ui:&mut egui::Ui,rect:Rect,id:&str,label:&str,kind:&str,maximized:bool
     response.clicked()
 }
 
-pub fn show(ctx:&egui::Context,product:&str,version:&str,german:bool){
-    egui::TopBottomPanel::top("xar_header").show_separator_line(false).exact_height(HEIGHT)
-        .frame(egui::Frame::default().fill(theme::WINDOW)).show(ctx,|ui|{
+pub fn show(root:&mut egui::Ui,product:&str,version:&str,german:bool){
+    let ctx=root.ctx().clone();
+    egui::Panel::top("xar_header").resizable(false).show_separator_line(false).exact_size(HEIGHT)
+        .frame(egui::Frame::default().fill(theme::WINDOW)).show_inside(root,|ui|{
         let (r,_)=ui.allocate_exact_size(egui::vec2(ui.available_width(),HEIGHT),Sense::hover());
         let p=ui.painter();
         p.rect_filled(r,0,theme::WINDOW);
@@ -61,7 +62,7 @@ pub fn show(ctx:&egui::Context,product:&str,version:&str,german:bool){
 pub fn resize_edges(ctx:&egui::Context){
     use egui::{CursorIcon as C, ResizeDirection as D};
     if ctx.input(|i|i.viewport().maximized.unwrap_or(false)){return;}
-    let r=ctx.screen_rect();
+    let r=ctx.viewport_rect();
     let b=5.0;let corner=12.0;
     let edges=[
         ("nw",Rect::from_min_size(r.min,Vec2::splat(corner)),D::NorthWest,C::ResizeNwSe),
@@ -75,7 +76,7 @@ pub fn resize_edges(ctx:&egui::Context){
     ];
     for (name,rect,direction,cursor) in edges {
         egui::Area::new(egui::Id::new(("resize",name))).order(egui::Order::Foreground)
-            .fixed_pos(rect.min).movable(false).constrain(false).show(ctx,|ui|{
+            .fixed_pos(rect.min).movable(false).constrain(false).fade_in(false).show(ctx,|ui|{
             let (_,hit)=ui.allocate_exact_size(rect.size(),Sense::click_and_drag());
             let hit=hit.on_hover_cursor(cursor);
             if hit.is_pointer_button_down_on() && ctx.input(|i|i.pointer.primary_pressed()) {

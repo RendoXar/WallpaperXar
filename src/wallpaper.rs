@@ -85,8 +85,9 @@ pub fn images(folder:&Path)->Result<Vec<PathBuf>,String>{
     let mut list=Vec::new();
     for entry in std::fs::read_dir(folder).map_err(|e|e.to_string())?{
         let entry=entry.map_err(|e|e.to_string())?;
-        if entry.file_type().map_err(|e|e.to_string())?.is_file() && supported(&entry.path()){
-            list.push(entry.path());
+        if entry.file_type().map_err(|e|e.to_string())?.is_file(){
+            let path=entry.path();
+            if supported(&path){list.push(path);}
         }
     }
     list.sort();
@@ -97,9 +98,8 @@ pub fn images(folder:&Path)->Result<Vec<PathBuf>,String>{
 pub fn next(list:&[PathBuf],current:Option<&Path>,shuffle:bool)->Option<PathBuf>{
     if list.is_empty(){return None;}
     if shuffle && list.len()>1{
-        use rand::seq::IndexedRandom;
-        let candidates:Vec<_>=list.iter().filter(|p|Some(p.as_path())!=current).collect();
-        return candidates.choose(&mut rand::rng()).map(|p|(*p).clone());
+        use rand::seq::IteratorRandom;
+        return list.iter().filter(|p|Some(p.as_path())!=current).choose(&mut rand::rng()).cloned();
     }
     let index=current.map(|p|list.partition_point(|x|x.as_path()<=p)%list.len()).unwrap_or(0);
     Some(list[index].clone())

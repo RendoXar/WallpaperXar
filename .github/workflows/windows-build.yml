@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Rust toolchain
         run: |
           rustup update stable --no-self-update
@@ -57,7 +57,7 @@ jobs:
           New-Item -ItemType Directory -Path release
           Move-Item $zip,$exe,SHA256SUMS.txt release/
       - name: Upload portable package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: WallpaperXar-Windows-x64
           path: dist/
@@ -65,7 +65,7 @@ jobs:
           retention-days: 7
       - name: Upload release files
         if: github.event_name == 'push' || inputs.draft_release
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: WallpaperXar-release-files
           path: release/
@@ -79,9 +79,9 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Download verified package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: WallpaperXar-release-files
           path: release
