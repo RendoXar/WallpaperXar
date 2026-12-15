@@ -62,7 +62,7 @@ component IntervalEntry inherits Rectangle {
     }
     changed value => {input.text=root.value;}
     input := TextInput {
-        x:6px; width:parent.width-12px; height:parent.height;
+        x:6px; width:parent.width - 12px; height:parent.height;
         single-line:true; enabled:root.enabled;
         font-size:13px; color:root.enabled ? Xar.text : Xar.muted;
         selection-background-color:#14343e;
@@ -292,7 +292,7 @@ export component MainWindow inherits Window {
         TouchArea { }
         Rectangle {
             width: min(540px,root.width - 32px); height: min(360px,root.height - 32px);
-            x: (parent.width-self.width)/2; y:(parent.height-self.height)/2;
+            x: (parent.width - self.width)/2; y:(parent.height - self.height)/2;
             background:Xar.panel;border-width:1px;border-color:Xar.border;border-radius:6px;
             VerticalLayout {
                 padding:12px; spacing:6px;
@@ -368,7 +368,7 @@ export component MainWindow inherits Window {
         background:#00000066;
         TouchArea { }
         Rectangle {
-            width:min(440px,root.width-32px);height:172px;x:(parent.width-self.width)/2;y:(parent.height-self.height)/2;
+            width:min(440px,root.width - 32px);height:172px;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
             background:Xar.panel;border-width:1px;border-color:Xar.border;border-radius:6px;
             VerticalLayout {
                 padding:12px;spacing:10px;
@@ -381,12 +381,12 @@ export component MainWindow inherits Window {
             }
         }
     }
-    ResizeZone {x:12px;y:0px;width:root.width-24px;height:5px;direction:4;mouse-cursor:n-resize;resize(d)=>{root.window-command(d);}}
-    ResizeZone {x:12px;y:root.height-5px;width:root.width-24px;height:5px;direction:5;mouse-cursor:s-resize;resize(d)=>{root.window-command(d);}}
-    ResizeZone {x:0px;y:12px;width:5px;height:root.height-24px;direction:6;mouse-cursor:w-resize;resize(d)=>{root.window-command(d);}}
-    ResizeZone {x:root.width-5px;y:12px;width:5px;height:root.height-24px;direction:7;mouse-cursor:e-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:12px;y:0px;width:root.width - 24px;height:5px;direction:4;mouse-cursor:n-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:12px;y:root.height - 5px;width:root.width - 24px;height:5px;direction:5;mouse-cursor:s-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:0px;y:12px;width:5px;height:root.height - 24px;direction:6;mouse-cursor:w-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:root.width - 5px;y:12px;width:5px;height:root.height - 24px;direction:7;mouse-cursor:e-resize;resize(d)=>{root.window-command(d);}}
     ResizeZone {x:0px;y:0px;width:12px;height:12px;direction:8;mouse-cursor:nw-resize;resize(d)=>{root.window-command(d);}}
-    ResizeZone {x:root.width-12px;y:0px;width:12px;height:12px;direction:9;mouse-cursor:ne-resize;resize(d)=>{root.window-command(d);}}
-    ResizeZone {x:0px;y:root.height-12px;width:12px;height:12px;direction:10;mouse-cursor:sw-resize;resize(d)=>{root.window-command(d);}}
-    ResizeZone {x:root.width-12px;y:root.height-12px;width:12px;height:12px;direction:11;mouse-cursor:se-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:root.width - 12px;y:0px;width:12px;height:12px;direction:9;mouse-cursor:ne-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:0px;y:root.height - 12px;width:12px;height:12px;direction:10;mouse-cursor:sw-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:root.width - 12px;y:root.height - 12px;width:12px;height:12px;direction:11;mouse-cursor:se-resize;resize(d)=>{root.window-command(d);}}
 }
