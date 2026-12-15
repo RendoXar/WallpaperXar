@@ -50,6 +50,7 @@ pub struct WallpaperXar{
     rows:Rc<VecModel<MonitorView>>,
     settings:Settings,
     saved:Settings,
+    settings_load_error:Option<String>,
     slideshow:Slideshow,
     sent_assignments:BTreeMap<String,Assignment>,
     status:String,error:bool,
@@ -67,13 +68,16 @@ pub struct WallpaperXar{
 }
 impl WallpaperXar{
     pub fn attach(ui:&MainWindow)->Rc<RefCell<Self>>{
-        let (settings,status,error)=match Settings::load(){Ok(s)=>(s,String::new(),false),Err(e)=>(Settings::default(),e,true)};
-        let running=settings.start_slideshow&&!error;
+        // A failed load must never turn fallback defaults into writable preferences.
+        let (settings,settings_load_error)=match Settings::load(){
+            Ok(s)=>(s,None),Err(e)=>(Settings::default(),Some(e)),
+        };
+        let running=settings.start_slideshow&&settings_load_error.is_none();
         let sent_assignments=settings.monitors.clone();
         let slideshow=Slideshow::new(sent_assignments.clone(),running,wake);
         let rows=Rc::new(VecModel::from(Vec::<MonitorView>::new()));
         ui.set_monitors(ModelRc::from(rows.clone()));
-        let mut app=Self{ui:ui.as_weak(),rows,saved:settings.clone(),settings,slideshow,sent_assignments,status,error,updater:Default::default(),
+        let mut app=Self{ui:ui.as_weak(),rows,saved:settings.clone(),settings,settings_load_error,slideshow,sent_assignments,status:String::new(),error:false,updater:Default::default(),
             #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,hidden:false,last_window_size:slint::LogicalSize::new(760.,540.),folder_pending:false,#[cfg(windows)] folder_request:None,#[cfg(windows)] folder_generation:0,booted:false,open_requested:false,exiting:false};
         #[cfg(windows)]{
             match Tray::new(app.settings.english,app.slideshow.sender()){Ok(tray)=>app.tray=Some(tray),Err(e)=>app.fail(e)}
@@ -127,6 +131,7 @@ impl WallpaperXar{
     fn fail(&mut self,e:impl ToString){self.status=e.to_string();self.error=true;}
     fn clear_status(&mut self){self.status.clear();self.error=false;}
     fn save(&mut self){
+        if self.settings_load_error.is_some(){return;}
         if self.saved!=self.settings{
             match self.settings.save(){Ok(())=>self.saved=self.settings.clone(),Err(e)=>self.fail(e)}
         }
@@ -140,6 +145,7 @@ impl WallpaperXar{
     }
     fn changed(&mut self){self.sync_assignments();self.save();self.render();}
     fn edit(&mut self,id:&str,f:impl FnOnce(&mut Assignment)){
+        if self.settings_load_error.is_some(){self.render();return;}
         if !self.slideshow.snapshot().monitors.iter().any(|m|m.id==id){return;}
         f(self.settings.monitors.entry(id.to_owned()).or_default());
         self.changed();
@@ -147,7 +153,7 @@ impl WallpaperXar{
     #[cfg(windows)]
     fn folder(&mut self,id:&str){
         use slint::winit_030::winit::raw_window_handle::{HasWindowHandle,RawWindowHandle};
-        if self.folder_pending||self.exiting||self.hidden||self.settings.monitors.get(id).is_some_and(|x|!x.enabled){return;}
+        if self.settings_load_error.is_some()||self.folder_pending||self.exiting||self.hidden||self.settings.monitors.get(id).is_some_and(|x|!x.enabled){return;}
         let owner=self.ui.upgrade().and_then(|ui|ui.window().with_winit_window(|w|{
             match w.window_handle().ok()?.as_raw(){RawWindowHandle::Win32(h)=>Some(h.hwnd),_=>None}
         }).flatten());
@@ -178,7 +184,7 @@ impl WallpaperXar{
     }
     #[cfg(not(windows))]
     fn folder(&mut self,id:&str){
-        if self.folder_pending||self.settings.monitors.get(id).is_some_and(|x|!x.enabled){return;}
+        if self.settings_load_error.is_some()||self.folder_pending||self.settings.monitors.get(id).is_some_and(|x|!x.enabled){return;}
         self.folder_pending=true;
         let id=id.to_owned();
         let dialog=if let Some(ui)=self.ui.upgrade(){
@@ -210,6 +216,7 @@ impl WallpaperXar{
         }
     }
     fn preference(&mut self,key:i32,value:bool){
+        if self.settings_load_error.is_some(){self.render();return;}
         match key{
             0=>{
                 self.settings.english=value;
@@ -232,15 +239,25 @@ impl WallpaperXar{
         if self.folder_pending{return;}
         #[cfg(windows)] let startup_result=desktop::set_startup(false);
         #[cfg(not(windows))] let startup_result:Result<(),String>=Ok(());
-        match startup_result.and_then(|_|Settings::reset()){
+        // Reset spans two independent resources. Reflect the actual shortcut state
+        // immediately, even if removing preferences then fails.
+        if let Err(e)=startup_result{
+            #[cfg(windows)] {self.autostart=desktop::startup_enabled().ok();}
+            self.fail(e);self.render();return;
+        }
+        #[cfg(windows)] {self.autostart=Some(false);}
+        match Settings::reset(){
             Ok(())=>{
                 self.slideshow.send(SlideCommand::Run(false));
-                self.settings=Settings::default();self.saved=self.settings.clone();self.clear_status();
+                self.settings=Settings::default();self.saved=self.settings.clone();
+                self.settings_load_error=None;self.clear_status();
                 #[cfg(windows)]{self.autostart=Some(false);if let Some(tray)=&self.tray{tray.language(false);}}
                 if let Some(ui)=self.ui.upgrade(){ui.set_reset_open(false);ui.set_settings_open(false);}
                 self.sync_assignments();
             }
-            Err(e)=>self.fail(e),
+            Err(e)=>self.fail(format!("{}: {e}",t(self.settings.english,
+                "Autostart deaktiviert; Einstellungen konnten nicht zurückgesetzt werden",
+                "Startup disabled; preferences could not be reset"))),
         }
         self.render();
     }
@@ -253,7 +270,9 @@ impl WallpaperXar{
                 if self.folder_pending{return;}
                 if self.ui.upgrade().is_some_and(|u|u.get_reset_open()){return;}
                 self.sync_assignments();self.save();
-                if self.saved!=self.settings{self.updater.error("Settings could not be saved");}
+                if self.settings_load_error.is_some()||self.saved!=self.settings{
+                    self.updater.error("Settings could not be safely saved");
+                }
                 else{
                     match self.updater.install(self.settings.english){
                         Ok(())=>{self.exit();return;}
@@ -282,7 +301,13 @@ impl WallpaperXar{
         let snapshot=self.slideshow.snapshot();
         ui.set_english(en);
         ui.set_running(snapshot.running);
-        ui.set_status(self.status.clone().into());ui.set_status_error(self.error);
+        let status=if let Some(e)=&self.settings_load_error{
+            let warning=t(en,"Einstellungen nicht lesbar – Original geschützt. Datei reparieren und neu starten oder bewusst zurücksetzen.",
+                "Preferences unreadable – original protected. Repair and restart, or explicitly reset.");
+            if self.status.is_empty(){format!("{warning} ({e})")}
+            else{format!("{warning} ({e}) · {}",self.status)}
+        }else{self.status.clone()};
+        ui.set_status(status.into());ui.set_status_error(self.error||self.settings_load_error.is_some());
         ui.set_start_slideshow(self.settings.start_slideshow);
         ui.set_start_hidden(self.settings.start_hidden);
         ui.set_close_to_tray(self.settings.close_to_tray);
@@ -294,9 +319,10 @@ impl WallpaperXar{
         }
         let (update_status,can_check,can_download,can_install,update_error)=self.updater.view(en);
         ui.set_update_status(update_status.into());ui.set_can_check(can_check);
-        ui.set_can_download(can_download);ui.set_can_install(can_install);ui.set_update_error(update_error);
+        ui.set_can_download(can_download);ui.set_can_install(can_install&&self.settings_load_error.is_none());ui.set_update_error(update_error);
         ui.set_update_available(self.updater.available());
-        ui.set_save_status(if self.error{t(en,"Status im Hauptfenster prüfen","Check status in main window")}
+        ui.set_save_status(if self.settings_load_error.is_some(){t(en,"Speichern gesperrt – Original geschützt","Saving blocked – original protected")}
+            else if self.error{t(en,"Status im Hauptfenster prüfen","Check status in main window")}
             else if self.saved==self.settings{t(en,"Änderungen werden automatisch gespeichert","Changes are saved automatically")}
             else{t(en,"Änderungen werden gespeichert","Saving changes")}.into());
         if self.hidden{return;}

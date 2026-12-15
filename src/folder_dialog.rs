@@ -168,6 +168,47 @@ impl Drop for Request {
 mod tests {
     use super::*;
     #[test]
+    fn job_fixture() {
+        // This fixture is inert in the ordinary test run.
+        if std::env::var_os("XAR_TEST_FOLDER_JOB").is_some() {
+            let mut gate=[0u8];
+            if std::io::stdin().read_exact(&mut gate).is_ok() {
+                thread::sleep(std::time::Duration::from_secs(30));
+            }
+        }
+    }
+
+    #[test]
+    fn closing_job_terminates_only_its_child() {
+        use std::time::{Duration,Instant};
+        for _ in 0..5 {
+            let job=Job::new().unwrap();
+            let mut child=Command::new(std::env::current_exe().unwrap())
+                .args(["--exact","folder_dialog::tests::job_fixture","--nocapture"])
+                .env("XAR_TEST_FOLDER_JOB","1")
+                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW.0).spawn().unwrap();
+            if let Err(e)=unsafe{AssignProcessToJobObject(job.0,HANDLE(child.as_raw_handle()))}{
+                let _=child.kill();let _=child.wait();
+                panic!("Could not assign test child to job: {e}");
+            }
+            let mut gate=child.stdin.take().unwrap();
+            gate.write_all(&[1]).unwrap();drop(gate);
+            // The child has a 30s lifetime; job closure must stop it promptly.
+            drop(job);
+            let deadline=Instant::now()+Duration::from_secs(5);
+            loop {
+                if child.try_wait().unwrap().is_some(){break;}
+                if Instant::now()>=deadline{
+                    let _=child.kill();let _=child.wait();
+                    panic!("Job child survived closure");
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+
+    #[test]
     fn response_preserves_unicode_and_cancel() {
         let path = PathBuf::from(r"C:\Bilder\Grüße 🌅");
         assert_eq!(decode(&encode(&path)).unwrap(), Some(path));

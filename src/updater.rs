@@ -340,6 +340,15 @@ fn helper(en:bool)->Result<()>{
             Err(e)=>return Err(format!("{}: {e}",t(en,"Das ursprüngliche Programm wurde nicht beendet","Original program did not exit")).into()),
         }
     }
+    // The previous check happened before waiting for the old process. Recheck
+    // both staging metadata and bytes immediately before touching the target.
+    if !regular(&target)||!regular(&new)||!regular(&dir.join("expected.sha256"))
+        ||!regular(&dir.join("wait.lock"))||!absent(&backup)||!absent(&dir.join("ready"))||!absent(&dir.join("done"))
+        ||fs::read_to_string(dir.join("expected.sha256"))?!=expected
+        ||!verify_staged(&new,&expected,MAX_EXE)?{
+        return Err(t(en,"Update nach Wartezeit nicht mehr gültig; Original unverändert.",
+            "Update no longer valid after waiting; original unchanged.").into());
+    }
     if let Err(e)=swap(&target,&new,&backup){
         let reason=format!("{}: {e}",t(en,"Dateiaustausch fehlgeschlagen","Executable replacement failed"));
         return restart_original(dir,&target,name,en,&reason);

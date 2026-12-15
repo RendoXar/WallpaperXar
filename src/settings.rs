@@ -77,24 +77,37 @@ impl Settings{
         }
     }
     pub fn save(&self)->Result<(),String>{
-        let path=path()?;
+        self.save_at(&path()?)
+    }
+    fn save_at(&self,path:&Path)->Result<(),String>{
+        // Also protect a file that became unreadable after a successful initial load.
+        match fs::read(path){
+            Ok(bytes)=>{serde_json::from_slice::<Self>(&bytes)
+                .map_err(|e|format!("Existing preferences unreadable; left unchanged: {e}"))?;},
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},
+            Err(e)=>return Err(format!("Existing preferences unreadable; left unchanged: {e}")),
+        }
         let parent=path.parent().ok_or("Missing parent")?;
         fs::create_dir_all(parent).map_err(|e|e.to_string())?;
         let tmp=path.with_extension(format!("{}.{}.tmp",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos()));
         let bytes=serde_json::to_vec_pretty(self).map_err(|e|e.to_string())?;
         let mut file=fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|e|e.to_string())?;
-        let result=(||{file.write_all(&bytes)?;file.sync_all()?;drop(file);fs::rename(&tmp,&path)})();
+        let result=(||{file.write_all(&bytes)?;file.sync_all()?;drop(file);fs::rename(&tmp,path)})();
         if result.is_err(){let _=fs::remove_file(&tmp);}
         result.map_err(|e|e.to_string())
     }
     pub fn reset()->Result<(),String>{
-        let path=path()?;
-        match fs::remove_file(&path){
+        Self::reset_at(&path()?)
+    }
+    fn reset_at(path:&Path)->Result<(),String>{
+        // Finish fallible temporary-file cleanup before deleting preferences.
+        if let Some(dir)=path.parent(){stale(dir).map_err(|e|e.to_string())?;}
+        match fs::remove_file(path){
             Ok(())=>(),
             Err(e) if e.kind()==std::io::ErrorKind::NotFound=>(),
             Err(e)=>return Err(e.to_string()),
         }
-        if let Some(dir)=path.parent(){stale(dir).map_err(|e|e.to_string())?;let _=fs::remove_dir(dir);}
+        if let Some(dir)=path.parent(){let _=fs::remove_dir(dir);}
         Ok(())
     }
 }
@@ -102,6 +115,30 @@ impl Settings{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn invalid_preferences_are_preserved_until_explicit_reset(){
+        let dir=std::env::temp_dir().join(format!("wallpaperxar-settings-test-{}-{}",
+            std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).unwrap();
+        let path=dir.join("settings.json");
+        let broken=b"{invalid configuration";
+        fs::write(&path,broken).unwrap();
+        assert!(Settings::default().save_at(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(),broken);
+        let unrelated=dir.join("unrelated.txt");
+        fs::write(&unrelated,b"keep").unwrap();
+        Settings::reset_at(&path).unwrap();
+        assert!(!path.exists());
+        assert_eq!(fs::read(&unrelated).unwrap(),b"keep");
+        let mut valid=Settings::default();
+        valid.english=true;
+        valid.save_at(&path).unwrap();
+        assert_eq!(serde_json::from_slice::<Settings>(&fs::read(&path).unwrap()).unwrap(),valid);
+        valid.english=false;
+        valid.save_at(&path).unwrap();
+        assert_eq!(serde_json::from_slice::<Settings>(&fs::read(&path).unwrap()).unwrap(),valid);
+        fs::remove_file(path).unwrap();fs::remove_file(unrelated).unwrap();fs::remove_dir(dir).unwrap();
+    }
     #[test]
     fn interval_units_preserve_seconds_and_bounds(){
         assert_eq!(TimeUnit::suitable(600),TimeUnit::Minutes);

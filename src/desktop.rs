@@ -1,5 +1,5 @@
 //! Native Windows tray, single-instance guard and explicit startup shortcut.
-use std::{path::{Path,PathBuf},os::windows::ffi::{OsStrExt,OsStringExt},sync::mpsc};
+use std::{path::{Path,PathBuf},os::windows::ffi::{OsStrExt,OsStringExt},sync::{mpsc,Arc}};
 use tray_icon::{Icon,MouseButton,MouseButtonState,TrayIcon,TrayIconBuilder,TrayIconEvent,menu::{Menu,MenuEvent,MenuItem}};
 use windows::{core::{w,Interface,PCWSTR},Win32::{
     Foundation::{CloseHandle,GetLastError,ERROR_ALREADY_EXISTS,HANDLE,WAIT_OBJECT_0},
@@ -123,7 +123,12 @@ pub fn set_startup(enable:bool)->Result<(),String>{
 }
 #[derive(Clone,Copy)]
 pub enum Command{Open,Exit}
+struct TrayCallbacks{
+    sender:mpsc::Sender<Command>,
+    slideshow:mpsc::Sender<crate::slideshow::Command>,
+}
 pub struct Tray{
+    callbacks:Option<Arc<TrayCallbacks>>,
     _icon:TrayIcon,
     receiver:mpsc::Receiver<Command>,
     open:MenuItem,
@@ -140,29 +145,35 @@ impl Tray{
         let exit=MenuItem::new("Exit",true,None);
         menu.append_items(&[&open,&start,&stop,&exit]).map_err(|e|e.to_string())?;
         let icon=Icon::from_rgba(icon_rgba(),64,64).map_err(|e|e.to_string())?;
-        let tray=TrayIconBuilder::new().with_menu(Box::new(menu)).with_icon(icon)
-            .with_tooltip("WallpaperXar").with_menu_on_left_click(false).build().map_err(|e|e.to_string())?;
         let (sender,receiver)=mpsc::channel();
         let ids=[open.id().clone(),start.id().clone(),stop.id().clone(),exit.id().clone()];
-        let tx=sender.clone();
+        let callbacks=Arc::new(TrayCallbacks{sender,slideshow});
+        let menu_callbacks=Arc::downgrade(&callbacks);
+        let tray_callbacks=Arc::downgrade(&callbacks);
+        // Upstream handlers are OnceCells: register once, keep only weak ownership.
+        // Set them before creating the icon, which can already produce events.
         MenuEvent::set_event_handler(Some(move |event:MenuEvent|{
             use crate::slideshow::Command as SlideCommand;
-            if event.id==ids[1]{let _=slideshow.send(SlideCommand::Run(true));return;}
-            if event.id==ids[2]{let _=slideshow.send(SlideCommand::Run(false));return;}
+            let Some(callbacks)=menu_callbacks.upgrade()else{return;};
+            if event.id==ids[1]{let _=callbacks.slideshow.send(SlideCommand::Run(true));return;}
+            if event.id==ids[2]{let _=callbacks.slideshow.send(SlideCommand::Run(false));return;}
             let command=if event.id==ids[0]{Command::Open}else if event.id==ids[3]{
-                let _=slideshow.send(SlideCommand::Run(false));
+                let _=callbacks.slideshow.send(SlideCommand::Run(false));
                 Command::Exit
             }else{return};
-            let _=tx.send(command);
+            let _=callbacks.sender.send(command);
             crate::app::wake();
         }));
         TrayIconEvent::set_event_handler(Some(move |event:TrayIconEvent|{
             if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){
-                let _=sender.send(Command::Open);
+                let Some(callbacks)=tray_callbacks.upgrade()else{return;};
+                let _=callbacks.sender.send(Command::Open);
                 crate::app::wake();
             }
         }));
-        let value=Self{_icon:tray,receiver,open,start,stop,exit};
+        let tray=TrayIconBuilder::new().with_menu(Box::new(menu)).with_icon(icon)
+            .with_tooltip("WallpaperXar").with_menu_on_left_click(false).build().map_err(|e|e.to_string())?;
+        let value=Self{callbacks:Some(callbacks),_icon:tray,receiver,open,start,stop,exit};
         value.language(english);
         Ok(value)
     }
@@ -175,8 +186,9 @@ impl Tray{
     }
 }
 impl Drop for Tray{fn drop(&mut self){
-    MenuEvent::set_event_handler(None::<fn(MenuEvent)>);
-    TrayIconEvent::set_event_handler(None::<fn(TrayIconEvent)>);
+    // The global callbacks cannot be replaced. Invalidate their weak target
+    // before native icon/menu destruction instead of attempting a second set.
+    drop(self.callbacks.take());
 }}
 
 const LEFT: [[f32; 2]; 6] = [[0.08,0.12],[0.31,0.12],[0.61,0.5],[0.31,0.88],[0.08,0.88],[0.38,0.5]];
