@@ -2,7 +2,7 @@
 use crate::{settings::Assignment,wallpaper::{self,Monitor}};
 use std::{collections::{BTreeMap,HashMap},path::PathBuf,sync::{mpsc,Arc,Mutex},thread,time::{Duration,Instant}};
 
-#[derive(Clone,Default)]
+#[derive(Clone,Default,PartialEq,Eq)]
 pub struct Playback{
     pub current:Option<PathBuf>,
     attempted:Option<PathBuf>,
@@ -10,7 +10,7 @@ pub struct Playback{
     pub error:Option<String>,
     pub empty:bool,
 }
-#[derive(Clone,Default)]
+#[derive(Clone,Default,PartialEq,Eq)]
 pub struct Snapshot{
     pub monitors:Vec<Monitor>,
     pub playback:HashMap<String,Playback>,
@@ -30,12 +30,12 @@ pub struct Slideshow{
     thread:Option<thread::JoinHandle<()>>,
 }
 impl Slideshow{
-    pub fn new(assignments:BTreeMap<String,Assignment>,running:bool)->Self{
+    pub fn new(assignments:BTreeMap<String,Assignment>,running:bool,notify:impl Fn()+Send+'static)->Self{
         let (tx,rx)=mpsc::channel();
         let initial=Snapshot{running,..Default::default()};
         let view=Arc::new(Mutex::new(initial.clone()));
         let target=Arc::clone(&view);
-        let thread=thread::spawn(move ||worker(rx,target,assignments,initial));
+        let thread=thread::spawn(move ||worker(rx,target,assignments,initial,notify));
         Self{tx,view,thread:Some(thread)}
     }
     pub fn sender(&self)->mpsc::Sender<Command>{self.tx.clone()}
@@ -84,7 +84,15 @@ fn advance(state:&mut Snapshot,assignments:&BTreeMap<String,Assignment>,id:&str)
 fn automatic_ids(state:&Snapshot,assignments:&BTreeMap<String,Assignment>)->Vec<String>{
     state.monitors.iter().filter(|m|assignments.get(&m.id).is_some_and(|a|a.enabled&&!a.manual&&a.folder.is_some())).map(|m|m.id.clone()).collect()
 }
-fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:BTreeMap<String,Assignment>,mut state:Snapshot){
+/// Publish only a changed snapshot; never call the UI while holding the state lock.
+fn publish(view:&Mutex<Snapshot>,state:&Snapshot,notify:&impl Fn()){
+    let changed={
+        let mut previous=view.lock().unwrap_or_else(|e|e.into_inner());
+        if *previous==*state{false}else{*previous=state.clone();true}
+    };
+    if changed{notify();}
+}
+fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:BTreeMap<String,Assignment>,mut state:Snapshot,notify:impl Fn()){
     let mut refresh=Instant::now();
     let mut manual=Vec::new();
     loop{
@@ -107,7 +115,7 @@ fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:B
         }
         due.sort();due.dedup();
         for id in due{advance(&mut state,&assignments,&id);}
-        *view.lock().unwrap_or_else(|e|e.into_inner())=state.clone();
+        publish(&view,&state,&notify);
         let mut wake=refresh;
         if state.running{
             for id in automatic_ids(&state,&assignments){
@@ -140,6 +148,33 @@ fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:B
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn unchanged_snapshot_does_not_wake_ui(){
+        use std::cell::Cell;
+        let view=Mutex::new(Snapshot::default());
+        let count=Cell::new(0);
+        let notify=||{
+            assert!(view.try_lock().is_ok());
+            count.set(count.get()+1);
+        };
+        let mut state=Snapshot::default();
+        publish(&view,&state,&notify);
+        assert_eq!(count.get(),0);
+        state.running=true;
+        publish(&view,&state,&notify);
+        publish(&view,&state,&notify);
+        assert_eq!(count.get(),1);
+        state.monitors.push(Monitor{id:"a".into(),width:1920,height:1080,x:0,y:0});
+        publish(&view,&state,&notify);
+        assert_eq!(count.get(),2);
+        state.playback.insert("a".into(),Playback{current:Some(PathBuf::from("a.png")),..Default::default()});
+        publish(&view,&state,&notify);
+        assert_eq!(count.get(),3);
+        state.running=false;
+        publish(&view,&state,&notify);
+        assert_eq!(count.get(),4);
+        assert!(*view.lock().unwrap()==state);
+    }
     #[test]
     fn manual_displays_are_never_scheduled_automatically(){
         let monitor=|id:&str|Monitor{id:id.to_owned(),width:1920,height:1080,x:0,y:0};

@@ -1,8 +1,10 @@
-# WallpaperXar 0.5.3 — SEAMLESS SETTINGS
+# WallpaperXar 0.5.4 — PERFORMANCE UPDATE
 
-- Compact centered settings with General, Updates and Maintenance tabs.
-- Shared toggle design and full-width, bounded content area; scrolling only when needed.
-- Keep existing language, startup, tray, optional update and confirmed reset actions.
-- Preserve the accepted main window, slideshow, settings storage and verified-update/recovery logic. No new dependencies.
+- Replace the fixed one-second UI repaint timer with playback state change notifications.
+- Skip UI construction while hidden in the tray or minimized, preserving the first startup frame and tray commands.
+- Preserve monitor discovery, manual and automatic playback, settings, accepted design and update/recovery behavior.
+- Add a regression test for change-only playback notifications. No new dependencies.
+
+Native idle CPU improvement must be confirmed on Windows.
 
 Windows x64. Unsigned; verify SHA256SUMS.txt. No launcher or installer required.

@@ -1,7 +1,7 @@
 //! Only Windows' per-monitor wallpaper API; never writes into image folders.
 use std::path::{Path,PathBuf};
 
-#[derive(Clone,Debug)]
+#[derive(Clone,Debug,PartialEq,Eq)]
 pub struct Monitor {
     pub id:String,
     pub width:i32,

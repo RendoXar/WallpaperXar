@@ -1,6 +1,6 @@
 use crate::{chrome,theme,settings::{Settings,Assignment,TimeUnit,MAX_INTERVAL},slideshow::{Slideshow,Command as SlideCommand}};
 use eframe::egui::{self,RichText};
-use std::{collections::BTreeMap,time::Duration};
+use std::collections::BTreeMap;
 #[cfg(windows)]
 use crate::desktop::{self,Tray,Command};
 
@@ -19,6 +19,7 @@ pub struct WallpaperXar{
     #[cfg(windows)] tray:Option<Tray>,
     #[cfg(windows)] autostart:Option<bool>,
     first_frame:bool,
+    in_tray:bool,
     exiting:bool,
 }
 #[derive(Clone,Copy,PartialEq,Eq,Hash)]
@@ -58,14 +59,14 @@ impl WallpaperXar{
         let (settings,status,error)=match Settings::load(){Ok(s)=>(s,String::new(),false),Err(e)=>(Settings::default(),e,true)};
         let running=settings.start_slideshow && !error;
         let sent_assignments=settings.monitors.clone();
-        let slideshow=Slideshow::new(sent_assignments.clone(),running);
+        let repaint_ctx=cc.egui_ctx.clone();
+        let slideshow=Slideshow::new(sent_assignments.clone(),running,move || repaint_ctx.request_repaint());
         let mut app=Self{saved:settings.clone(),settings,slideshow,sent_assignments,running,status,error,reset:false,system_settings:false,settings_tab:SettingsTab::General,updater:Default::default(),
-            #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,first_frame:true,exiting:false};
+            #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,first_frame:true,in_tray:false,exiting:false};
         #[cfg(windows)]{
             match Tray::new(cc,app.settings.english,app.slideshow.sender()){Ok(tray)=>{app.tray=Some(tray);},Err(e)=>{app.status=e;app.error=true;}}
             match desktop::startup_enabled(){Ok(enabled)=>app.autostart=Some(enabled),Err(e)=>{app.status=e;app.error=true;}}
         }
-        #[cfg(not(windows))] let _=cc;
         app
     }
     fn set_running(&mut self,running:bool){
@@ -92,27 +93,36 @@ impl eframe::App for WallpaperXar{
     fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
         if self.exiting{self.save();ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;}
         self.updater.poll(ctx,self.settings.auto_update);
-        let en=self.settings.english;
-        let snapshot=self.slideshow.snapshot();
-        self.running=snapshot.running;
+        let first_frame=self.first_frame;
+        let mut reopening=false;
         #[cfg(windows)]{
             let commands=self.tray.as_ref().map(Tray::commands).unwrap_or_default();
             for command in commands{
                 match command{
-                    Command::Open=>Tray::show(ctx),
+                    Command::Open=>{self.in_tray=false;reopening=true;Tray::show(ctx);},
                     Command::Exit=>{self.exiting=true;self.set_running(false);ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
                 }
             }
-            if self.first_frame && self.settings.start_hidden && self.tray.is_some(){Tray::hide(ctx);}
+            if first_frame && self.settings.start_hidden && self.tray.is_some() && !reopening{self.in_tray=true;Tray::hide(ctx);}
             if ctx.input(|i|i.viewport().close_requested()) && !self.exiting && self.settings.close_to_tray && self.tray.is_some(){
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.system_settings=false;
+                self.in_tray=true;
                 Tray::hide(ctx);
                 self.save();
             }
         }
         self.first_frame=false;
         if self.exiting{self.save();return;}
+        // Process tray commands and updater completion before skipping hidden UI work.
+        // Keep the first frame intact for the updater's startup acknowledgement.
+        if !first_frame && !reopening && (self.in_tray || ctx.input(|i|i.viewport().minimized.unwrap_or(false))){
+            self.save();
+            return;
+        }
+        let en=self.settings.english;
+        let snapshot=self.slideshow.snapshot();
+        self.running=snapshot.running;
         chrome::show(ctx,"WallpaperXar",env!("CARGO_PKG_VERSION"),!en);
         let mut advance=Vec::new();
         egui::TopBottomPanel::bottom("footer").show_separator_line(false).frame(theme::footer()).show(ctx,|ui|{
@@ -324,7 +334,7 @@ impl eframe::App for WallpaperXar{
             }
             if reset{self.reset=true;}
             #[cfg(windows)]
-            if hide{Tray::hide(ctx);}
+            if hide{self.in_tray=true;Tray::hide(ctx);}
             if install{
                 self.sync_assignments();
                 self.save();
@@ -367,7 +377,6 @@ impl eframe::App for WallpaperXar{
         self.sync_assignments();
         for id in advance{self.slideshow.send(SlideCommand::Next(id));}
         if !ctx.input(|i|i.pointer.any_down())||ctx.input(|i|i.viewport().close_requested()){self.save();}
-        ctx.request_repaint_after(Duration::from_secs(1));
         chrome::resize_edges(ctx);
         crate::updater::acknowledge_start();
     }
