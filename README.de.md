@@ -25,7 +25,7 @@ Die Oberfläche folgt dem XAR DESIGN MASTER 1.0 mit kompaktem Header und direkte
 | Bereich | Möglichkeiten |
 | --- | --- |
 | Monitore | Automatische Erkennung, eigener Ordner und Aktiv-Schalter je Monitor |
-| Wiedergabe | Intervalle in Sekunden, Minuten oder Stunden; sortierte oder zufällige Reihenfolge |
+| Wiedergabe | Intervalle in Sekunden, Minuten oder Stunden oder Manuell je Monitor; sortierte oder zufällige Reihenfolge |
 | Formate | JPEG, PNG, BMP und WebP |
 | Bedienung | Start, Stopp, nächstes Bild, Tray-Menü und optionaler Start im Tray |
 | Autostart | Optional mit Windows starten und Diashow beim Programmstart beginnen |
@@ -37,8 +37,8 @@ Die Diashow läuft unabhängig vom sichtbaren Fenster. WallpaperXar übergibt di
 
 1. Windows-x64-ZIP aus dem [aktuellen Release](https://github.com/RendoXar/WallpaperXar/releases/latest) herunterladen.
 2. ZIP mit der veröffentlichten SHA-256-Prüfsumme vergleichen, an einem dauerhaften Ort entpacken und `WallpaperXar.exe` starten.
-3. Bilderordner und Intervall für jeden aktiven Monitor festlegen.
-4. Diashow starten. Autostart und Tray-Optionen nach Bedarf aktivieren.
+3. Bilderordner und Intervall für jeden aktiven Monitor festlegen oder Manuell wählen, um den Hintergrund bis zum ausdrücklichen nächsten Bildwechsel beizubehalten. Das bisherige Intervall bleibt gespeichert.
+4. Diashow über den Schalter im Footer starten. Autostart und Tray-Optionen nach Bedarf aktivieren.
 
 Kein Installer, keine Rust-Installation und keine separate Laufzeitumgebung erforderlich. Die EXE ist nicht digital signiert; Windows kann deshalb eine Sicherheitswarnung anzeigen. Nur Software aus vertrauenswürdigen Quellen ausführen.
 
@@ -58,7 +58,7 @@ Der Windows-Autostart ist freiwillig. WallpaperXar legt eine Verknüpfung im Aut
 
 ## Aktualisierungen
 
-Über **Einstellungen** im Footer Sprache, Autostart, Tray-Verhalten und optionale Updateprüfungen verwalten. Änderungen werden automatisch gespeichert. Nach veröffentlichten Releases suchen, die neue EXE herunterladen und prüfen, dann die Installation ausdrücklich starten. WallpaperXar wird für den Austausch vollständig beendet; Monitoreinstellungen und Autostartverknüpfung bleiben erhalten. Die Diashow startet entsprechend den gespeicherten Startoptionen. Standarddateiname und beschreibbarer Programmordner sind erforderlich. Ein temporärer Helfer behält eine Wiederherstellungskopie bis zum bestätigten Start. Bei Updates, die diese Version startet, führen Startfehler, vorzeitiges Prozessende oder eine nach 40 Sekunden fehlende Startbestätigung zur automatischen Wiederherstellung. Falls nötig, wird ausschließlich der gestartete Ersatzprozess beendet; die Sicherung bleibt bis zur Startbestätigung der wiederhergestellten Anwendung erhalten. Kann die Wiederherstellung nicht bestätigt werden, den Sicherungsordner für die manuelle Wiederherstellung behalten. Bekannte temporäre Dateien werden nach bestätigtem Erfolg oder Rollback bereinigt; bei Unterbrechungen können Reste verbleiben. Das erste Update von einer älteren Version verwendet noch deren Helfer. Unsignierte Releases werden über HTTPS und SHA-256 geprüft, nicht über eine Herausgebersignatur.
+Über das **Zahnrad (Einstellungen)** im Footer Sprache, Autostart, Tray-Verhalten und optionale Updateprüfungen verwalten. Änderungen werden automatisch gespeichert. Nach veröffentlichten Releases suchen, die neue EXE herunterladen und prüfen, dann die Installation ausdrücklich starten. WallpaperXar wird für den Austausch vollständig beendet; Monitoreinstellungen und Autostartverknüpfung bleiben erhalten. Die Diashow startet entsprechend den gespeicherten Startoptionen. Standarddateiname und beschreibbarer Programmordner sind erforderlich. Ein temporärer Helfer behält eine Wiederherstellungskopie bis zum bestätigten Start. Bei Updates, die diese Version startet, führen Startfehler, vorzeitiges Prozessende oder eine nach 40 Sekunden fehlende Startbestätigung zur automatischen Wiederherstellung. Falls nötig, wird ausschließlich der gestartete Ersatzprozess beendet; die Sicherung bleibt bis zur Startbestätigung der wiederhergestellten Anwendung erhalten. Kann die Wiederherstellung nicht bestätigt werden, den Sicherungsordner für die manuelle Wiederherstellung behalten. Bekannte temporäre Dateien werden nach bestätigtem Erfolg oder Rollback bereinigt; bei Unterbrechungen können Reste verbleiben. Das erste Update von einer älteren Version verwendet noch deren Helfer. Unsignierte Releases werden über HTTPS und SHA-256 geprüft, nicht über eine Herausgebersignatur.
 
 ## Lokale Daten und Datenschutz
 

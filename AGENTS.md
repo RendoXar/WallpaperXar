@@ -3,12 +3,12 @@
 Read [shared RendoXar agent rules](https://github.com/RendoXar/RendoXar/blob/main/AGENTS.md), then this file. Other docs only when relevant.
 
 ## Baseline (15 December 2026)
-- Cargo.toml 0.5.1, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
-- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI uses a single direct multi-monitor workspace; 0.5.1 refines path and interval controls and removes unused banner code/assets. Verify Windows CI, native UI acceptance and actual publication status before claiming completion.
+- Cargo.toml 0.5.2, standalone Windows x64 Rust/egui wallpaper slideshow. Verify current HEAD, published tag and build before any change.
+- Preserve existing independent multi-monitor operation and updater. SEAMLESS UI uses a single direct multi-monitor workspace; 0.5.2 uses product-specific 760 × 540 / 680 × 420 window sizes, 28-unit controls, 4-unit radius, geometric icon actions, flat intervals and a global playback switch instead of a large primary action. Verify Windows CI, native UI acceptance and actual publication status before claiming completion.
 - No redesign or release initiated by documentation cleanup.
 
 ## Product contract
-Independent monitor assignments, image folders, intervals, shuffle and playback controls; local only. Original wallpaper files untouched. Same-process playback thread; optional Windows startup shortcut is the owned integration, not a service. Preserve monitor-specific state, product-specific preferences and reset boundaries.
+Independent monitor assignments, image folders, remembered intervals, independent manual-only mode, shuffle and playback controls; local only. Original wallpaper files untouched. Same-process playback thread; optional Windows startup shortcut is the owned integration, not a service. Preserve monitor-specific state, product-specific preferences and reset boundaries.
 Use actual task workflow, not ImageXar's guided menus. Keep Windows integration tests isolated from productive settings and shortcuts.
 
 ## Targeted references and delivery

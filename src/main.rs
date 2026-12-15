@@ -22,8 +22,8 @@ fn main() -> eframe::Result<()> {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_decorations(false)
             .with_icon(theme::window_icon())
-            .with_inner_size([1120.0,720.0])
-            .with_min_inner_size([900.0,520.0]),
+            .with_inner_size(theme::WINDOW_SIZE)
+            .with_min_inner_size(theme::MIN_WINDOW_SIZE),
         ..Default::default()
     };
     eframe::run_native("WallpaperXar", options, Box::new(|cc| {

@@ -26,9 +26,11 @@ pub struct Assignment{
     pub shuffle:bool,
     pub enabled:bool,
     pub unit:Option<TimeUnit>,
+    // Separate from the remembered interval so older settings and rollback remain readable.
+    pub manual:bool,
 }
 impl Default for Assignment{
-    fn default()->Self{Self{folder:None,seconds:60,shuffle:true,enabled:true,unit:None}}
+    fn default()->Self{Self{folder:None,seconds:60,shuffle:true,enabled:true,unit:None,manual:false}}
 }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(default)]
@@ -114,9 +116,19 @@ mod tests{
         assert_eq!(TimeUnit::Minutes.seconds(0.0),1);
     }
     #[test]
+    fn manual_mode_preserves_interval_and_round_trips(){
+        let a=Assignment{seconds:600,unit:Some(TimeUnit::Minutes),manual:true,..Default::default()};
+        let mut restored:Assignment=serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
+        assert_eq!(a,restored);
+        restored.manual=false;
+        assert_eq!(restored.seconds,600);
+        assert_eq!(restored.unit,Some(TimeUnit::Minutes));
+    }
+    #[test]
     fn old_preferences_keep_monitor_assignments(){
         let old:Settings=serde_json::from_str(r#"{"english":true,"monitors":{"display":{"folder":"wallpapers","seconds":17,"shuffle":false,"enabled":true}}}"#).unwrap();
         assert_eq!(old.monitors["display"].seconds,17);
+        assert!(!old.monitors["display"].manual);
         assert!(old.start_slideshow && old.close_to_tray && !old.start_hidden);
         assert_eq!(old,serde_json::from_slice::<Settings>(&serde_json::to_vec(&old).unwrap()).unwrap());
     }

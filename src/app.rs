@@ -117,29 +117,27 @@ impl eframe::App for WallpaperXar{
                 ui.add(egui::Label::new(RichText::new(&self.status).color(if self.error{theme::ERROR}else{theme::TEXT})).truncate()).on_hover_text(&self.status);
             }
             ui.horizontal(|ui|{
-                let (mark,_)=ui.allocate_exact_size(egui::vec2(12.0,20.0),egui::Sense::hover());
-                ui.painter().line_segment([mark.left_bottom(),mark.right_top()],egui::Stroke::new(3.0_f32,theme::CYAN));
+                let (mark,_)=ui.allocate_exact_size(egui::vec2(10.0,16.0),egui::Sense::hover());
+                ui.painter().line_segment([mark.left_bottom(),mark.right_top()],egui::Stroke::new(2.5,theme::CYAN));
                 ui.label(RichText::new("by RendoXar").font(theme::bold(12.0)).color(theme::TEXT));
-                ui.add_space(12.0);
-                let label=if self.updater.available(){t(en,"Update verfügbar","Update available")}else{t(en,"Einstellungen","Settings")};
-                if ui.add(egui::Button::new(label).frame(false)).clicked(){self.system_settings=true;}
+                let available=self.updater.available();
+                let label=if available{t(en,"Update verfügbar · Einstellungen","Update available · Settings")}else{t(en,"Einstellungen","Settings")};
+                if theme::icon_button(ui,theme::Icon::Settings,label,available||self.system_settings).clicked(){self.system_settings=true;}
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                    if ui.add(theme::primary(if self.running{t(en,"Diashow stoppen","Stop slideshow")}else{t(en,"Diashow starten","Start slideshow")})).clicked(){
-                        self.set_running(!self.running);
-                    }
-                    ui.label(RichText::new(if self.running{t(en,"Aktiv","Running")}else{t(en,"Gestoppt","Stopped")}).color(if self.running{theme::SUCCESS}else{theme::MUTED}));
+                    let label=if self.running{t(en,"Diashow stoppen","Stop slideshow")}else{t(en,"Diashow starten","Start slideshow")};
+                    if theme::playback_switch(ui,self.running,label).clicked(){self.set_running(!self.running);}
+                    ui.label(RichText::new(if self.running{t(en,"Diashow aktiv","Slideshow running")}else{t(en,"Diashow gestoppt","Slideshow stopped")}).size(13.0).color(if self.running{theme::SUCCESS}else{theme::MUTED}));
                 });
             });
         });
-        egui::CentralPanel::default().frame(egui::Frame::default().fill(theme::WINDOW).inner_margin(20)).show(ctx,|ui|{
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(theme::WINDOW).inner_margin(12)).show(ctx,|ui|{
             ui.horizontal(|ui|{
                 theme::heading(ui,t(en,"Monitore","Displays"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                    if ui.add(egui::Button::new(t(en,"Aktualisieren","Refresh")).frame(false)).clicked(){self.slideshow.send(SlideCommand::Refresh);}
+                    if theme::icon_button(ui,theme::Icon::Refresh,t(en,"Monitore aktualisieren","Refresh displays"),false).clicked(){self.slideshow.send(SlideCommand::Refresh);}
                 });
             });
-            ui.label(RichText::new(t(en,"Monitore von links nach rechts · JPG, PNG, BMP und WebP","Displays ordered left to right · JPG, PNG, BMP and WebP")).color(theme::MUTED));
-            ui.add_space(12.0);
+            ui.add_space(6.0);
             let scroll=&mut ui.spacing_mut().scroll;
             *scroll=egui::style::ScrollStyle::floating();
             scroll.bar_width=5.0;
@@ -154,63 +152,82 @@ impl eframe::App for WallpaperXar{
                 for (i,m) in snapshot.monitors.iter().enumerate(){
                     let a=self.settings.monitors.entry(m.id.clone()).or_default();
                     let p=snapshot.playback.get(&m.id);
-                    ui.scope(|ui|{
+                    ui.push_id(&m.id,|ui|{
                         ui.horizontal(|ui|{
                             theme::monitor_icon(ui);
-                            theme::heading(ui,&format!("{} {}",t(en,"Monitor","Display"),i+1));
-                            ui.label(RichText::new(format!("{} × {}",m.width,m.height)).color(theme::MUTED));
-                            ui.add_space(16.0);
-                            ui.checkbox(&mut a.enabled,t(en,"Aktiv","Enabled"));
+                            ui.label(RichText::new(format!("{} {}",t(en,"Monitor","Display"),i+1)).font(theme::bold(14.0)).color(theme::TITLE));
+                            ui.label(RichText::new(format!("{} × {}",m.width,m.height)).size(12.0).color(theme::MUTED));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                ui.checkbox(&mut a.enabled,t(en,"Aktiv","Enabled"));
+                            });
                         });
                         ui.add_enabled_ui(a.enabled,|ui|{
-                            ui.label(RichText::new(t(en,"Bilderordner","Image folder")).font(theme::bold(14.0)));
-                            let path=a.folder.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||t(en,"Kein Ordner ausgewählt","No folder selected").to_owned());
+                            let path=a.folder.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||t(en,"Kein Bilderordner ausgewählt","No image folder selected").to_owned());
                             ui.horizontal(|ui|{
-                                let choose=t(en,"Ordner wählen …","Choose folder …");
-                                let width=(ui.available_width()-160.0).clamp(64.0,520.0);
+                                let width=(ui.available_width()-theme::CONTROL_HEIGHT-ui.spacing().item_spacing.x).max(64.0);
                                 theme::path_field(ui,&path,width);
-                                if ui.add_sized([152.0,32.0],egui::Button::new(choose)).clicked(){
+                                if theme::icon_button(ui,theme::Icon::Folder,t(en,"Bilderordner wählen · JPG, PNG, BMP, WebP","Choose image folder · JPG, PNG, BMP, WebP"),false).clicked(){
                                     if let Some(dir)=rfd::FileDialog::new().pick_folder(){a.folder=Some(dir);}
                                 }
                             });
-                            ui.horizontal_wrapped(|ui|{
-                                ui.label(t(en,"Wechselintervall","Interval"));
+                            ui.horizontal(|ui|{
+                                ui.label(RichText::new(t(en,"Intervall","Interval")).size(13.0).color(theme::MUTED));
                                 let old_unit=a.unit.unwrap_or_else(||TimeUnit::suitable(a.seconds));
-                                let mut amount=old_unit.amount(a.seconds);
-                                let factor=f64::from(old_unit.factor());
-                                // Display-unit changes never alter the canonical duration.
-                                let decimals=if old_unit==TimeUnit::Seconds{0}else{4};
-                                let interval=egui::DragValue::new(&mut amount)
-                                    .range(1.0/factor..=f64::from(MAX_INTERVAL)/factor)
-                                    .min_decimals(0).max_decimals(decimals).speed(0.1)
-                                    .custom_formatter(move |value,_| format_interval(value,old_unit))
-                                    .custom_parser(move |value| parse_interval(value,old_unit));
-                                if ui.add_sized([100.0,32.0],interval)
-                                    .on_hover_text(t(en,"Ganze Einheiten, Dezimalzahl oder M:SS / H:MM:SS","Whole units, decimal number or M:SS / H:MM:SS"))
-                                    .changed(){
-                                    a.seconds=old_unit.seconds(amount);
-                                    a.unit=Some(old_unit);
-                                }
-                                let mut unit=old_unit;
-                                egui::ComboBox::from_id_salt(("interval-unit",&m.id)).width(100.0)
-                                    .selected_text(unit_label(en,unit)).show_ui(ui,|ui|{
-                                    for choice in [TimeUnit::Seconds,TimeUnit::Minutes,TimeUnit::Hours]{
-                                        ui.selectable_value(&mut unit,choice,unit_label(en,choice));
-                                    }
+                                ui.scope(|ui|{
+                                    theme::interval_style(ui);
+                                    ui.horizontal(|ui|{
+                                        if !a.manual{
+                                            let mut amount=old_unit.amount(a.seconds);
+                                            let factor=f64::from(old_unit.factor());
+                                            let decimals=if old_unit==TimeUnit::Seconds{0}else{4};
+                                            let width=if format_interval(amount,old_unit).len()>5 {72.0} else {48.0};
+                                            let interval=egui::DragValue::new(&mut amount)
+                                                .range(1.0/factor..=f64::from(MAX_INTERVAL)/factor)
+                                                .min_decimals(0).max_decimals(decimals).speed(0.1)
+                                                .custom_formatter(move |value,_| format_interval(value,old_unit))
+                                                .custom_parser(move |value| parse_interval(value,old_unit));
+                                            let response=ui.add_sized([width,theme::CONTROL_HEIGHT],interval)
+                                                .on_hover_text(t(en,"Ganze Einheiten, Dezimalzahl oder M:SS / H:MM:SS","Whole units, decimal number or M:SS / H:MM:SS"));
+                                            let r=response.rect;
+                                            ui.painter().line_segment([r.left_bottom()+egui::vec2(3.0,-1.0),r.right_bottom()+egui::vec2(-3.0,-1.0)],egui::Stroke::new(1.0,if response.has_focus(){theme::CYAN}else{theme::BORDER}));
+                                            if response.changed(){a.seconds=old_unit.seconds(amount);a.unit=Some(old_unit);}
+                                        }
+                                        let mut mode=if a.manual{None}else{Some(old_unit)};
+                                        let previous=mode;
+                                        egui::ComboBox::from_id_salt("interval-unit").width(84.0)
+                                            .selected_text(if a.manual{t(en,"Manuell","Manual")}else{unit_label(en,old_unit)})
+                                            .show_ui(ui,|ui|{
+                                                for choice in [TimeUnit::Seconds,TimeUnit::Minutes,TimeUnit::Hours]{
+                                                    ui.selectable_value(&mut mode,Some(choice),unit_label(en,choice));
+                                                }
+                                                ui.selectable_value(&mut mode,None,t(en,"Manuell","Manual"));
+                                            });
+                                        if mode!=previous{
+                                            a.manual=mode.is_none();
+                                            if let Some(unit)=mode{a.unit=Some(unit);}
+                                        }
+                                    });
                                 });
-                                if unit!=old_unit{a.unit=Some(unit);}
-                                ui.add_space(8.0);
-                                ui.checkbox(&mut a.shuffle,t(en,"Zufällig","Shuffle"));
-                                if ui.add_enabled(a.folder.is_some(),egui::Button::new(t(en,"Nächstes Bild","Next image")).min_size(egui::vec2(128.0,32.0))).clicked(){advance.push(m.id.clone());}
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                    if ui.add_enabled_ui(a.folder.is_some(),|ui|theme::icon_button(ui,theme::Icon::Next,t(en,"Nächstes Bild","Next image"),false)).inner.clicked(){advance.push(m.id.clone());}
+                                    ui.checkbox(&mut a.shuffle,t(en,"Zufällig","Shuffle"));
+                                });
                             });
+                        });
+                        let current=p.and_then(|p|p.current.as_ref()).map(|path|path.file_name().unwrap_or_default().to_string_lossy());
+                        let label=if !a.enabled{t(en,"Monitor deaktiviert","Display disabled").to_owned()}
+                            else if let Some(name)=current{format!("{}: {}{}",t(en,"Aktuelles Bild","Current image"),name,if a.manual{t(en," · Manueller Wechsel"," · Manual mode")}else{""})}
+                            else if a.manual{t(en,"Manueller Wechsel · Hintergrund bleibt unverändert","Manual mode · Wallpaper stays unchanged").to_owned()}
+                            else{t(en,"Noch kein Bild gewechselt","No image changed yet").to_owned()};
+                        ui.add(egui::Label::new(RichText::new(&label).size(12.0).color(theme::MUTED)).truncate()).on_hover_text(&label);
+                        if a.enabled{
                             if let Some(p)=p{
-                                if let Some(path)=&p.current{ui.label(RichText::new(path.file_name().unwrap_or_default().to_string_lossy()).color(theme::MUTED));}
                                 if p.empty{ui.label(RichText::new(t(en,"Keine Bilder – Monitor bleibt unverändert","No images – display remains unchanged")).color(theme::MUTED));}
                                 if let Some(error)=&p.error{ui.label(RichText::new(error).color(theme::ERROR));}
                             }
-                        });
+                        }
                     });
-                    ui.add_space(24.0);
+                    ui.add_space(14.0);
                 }
                 if snapshot.monitors.is_empty(){ui.label(t(en,"Keine aktiven Monitore erkannt.","No active monitors detected."));}
                 if let Some(error)=&snapshot.monitor_error{ui.label(RichText::new(error).color(theme::ERROR));}

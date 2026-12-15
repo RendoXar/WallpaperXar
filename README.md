@@ -25,7 +25,7 @@ The interface follows XAR DESIGN MASTER 1.0 with a compact header and direct mul
 | Area | Capabilities |
 | --- | --- |
 | Displays | Automatic detection, independent folder and active switch per monitor |
-| Playback | Separate intervals in seconds, minutes or hours; sorted or random order |
+| Playback | Separate intervals in seconds, minutes or hours, or Manual per display; sorted or random order |
 | Formats | JPEG, PNG, BMP and WebP |
 | Controls | Start, stop and next image; tray menu and optional hidden launch |
 | Startup | Optional startup with Windows and automatic slideshow on launch |
@@ -37,8 +37,8 @@ The slideshow runs independently of the visible window. WallpaperXar passes imag
 
 1. Download the Windows x64 ZIP from [the latest release](https://github.com/RendoXar/WallpaperXar/releases/latest).
 2. Compare the ZIP with its published SHA-256 checksum, extract it to a permanent directory and run `WallpaperXar.exe`.
-3. Assign an image folder and interval to each active monitor.
-4. Start the slideshow. Enable startup and tray options if desired.
+3. Assign an image folder and interval to each active monitor, or select Manual to retain the current wallpaper until you explicitly select Next image. Your previous interval remains saved.
+4. Start the slideshow using the footer switch. Enable startup and tray options if desired.
 
 No installer, Rust installation or separate runtime is needed. The executable is unsigned; Windows may display a security warning. Only run software from a trusted source.
 
@@ -58,7 +58,7 @@ Windows startup is opt-in. WallpaperXar creates a shortcut in the current user's
 
 ## Updates
 
-Open **Settings** in the footer to configure language, startup, tray behavior and optional update checks. Changes are saved automatically. Check for published releases, download and verify the replacement executable, then explicitly choose installation. WallpaperXar fully exits for the replacement, preserving monitor settings and the startup shortcut. The independent slideshow resumes according to the saved launch options. Use the standard executable filename in a writable program directory. A temporary helper retains a recovery copy until startup is confirmed. For updates initiated by this version, launch failure, early process exit or a missing startup confirmation after 40 seconds triggers automatic restoration. Only the launched replacement process is terminated if needed; the recovery copy is kept until the restored application confirms startup. If restoration cannot be confirmed, retain the recovery directory for manual recovery. Known staging files are cleaned after confirmed success or rollback; interrupted cleanup may leave files. The first update from an older version still uses that version's helper. Unsigned releases are verified by HTTPS and SHA-256, not by publisher signature.
+Open the **Settings gear** in the footer to configure language, startup, tray behavior and optional update checks. Changes are saved automatically. Check for published releases, download and verify the replacement executable, then explicitly choose installation. WallpaperXar fully exits for the replacement, preserving monitor settings and the startup shortcut. The independent slideshow resumes according to the saved launch options. Use the standard executable filename in a writable program directory. A temporary helper retains a recovery copy until startup is confirmed. For updates initiated by this version, launch failure, early process exit or a missing startup confirmation after 40 seconds triggers automatic restoration. Only the launched replacement process is terminated if needed; the recovery copy is kept until the restored application confirms startup. If restoration cannot be confirmed, retain the recovery directory for manual recovery. Known staging files are cleaned after confirmed success or rollback; interrupted cleanup may leave files. The first update from an older version still uses that version's helper. Unsigned releases are verified by HTTPS and SHA-256, not by publisher signature.
 
 ## Local data and privacy
 

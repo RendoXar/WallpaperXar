@@ -12,6 +12,12 @@ pub const MUTED: Color32 = Color32::from_rgb(154, 168, 178);
 pub const SUCCESS: Color32 = Color32::from_rgb(107, 221, 130);
 pub const ERROR: Color32 = Color32::from_rgb(225, 125, 125);
 
+// WallpaperXar-specific compact dimensions within XAR DESIGN MASTER 1.0.
+pub const WINDOW_SIZE: [f32; 2] = [760.0, 540.0];
+pub const MIN_WINDOW_SIZE: [f32; 2] = [680.0, 420.0];
+pub const CONTROL_HEIGHT: f32 = 28.0;
+pub const CONTROL_RADIUS: u8 = 4;
+
 /// Use the system's installed Segoe UI on Windows. Do not redistribute fonts.
 /// egui's bundled proportional font remains the fallback on every platform.
 pub fn bold(size: f32) -> FontId {
@@ -40,9 +46,9 @@ fn install_fonts(ctx: &egui::Context) {
 pub fn apply(ctx: &egui::Context) {
     install_fonts(ctx);
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = egui::vec2(8.0, 9.0);
-    style.spacing.button_padding = egui::vec2(12.0, 7.0);
-    style.spacing.interact_size.y = 32.0;
+    style.spacing.item_spacing = egui::vec2(6.0, 6.0);
+    style.spacing.button_padding = egui::vec2(8.0, 4.0);
+    style.spacing.interact_size.y = CONTROL_HEIGHT;
     style.spacing.indent = 16.0;
     style.spacing.icon_width = 16.0;
     style.text_styles.insert(TextStyle::Body, FontId::proportional(14.0));
@@ -71,20 +77,20 @@ pub fn apply(ctx: &egui::Context) {
         widget.weak_bg_fill = fill;
         widget.bg_stroke = Stroke::new(1.0_f32, border);
         widget.fg_stroke = Stroke::new(1.5_f32, TEXT);
-        widget.corner_radius = CornerRadius::same(6);
+        widget.corner_radius = CornerRadius::same(CONTROL_RADIUS);
     }
     style.visuals = v;
     ctx.set_style(style);
 }
 
 pub fn footer() -> egui::Frame {
-    egui::Frame::default().fill(WINDOW).inner_margin(egui::Margin::symmetric(16, 10))
+    egui::Frame::default().fill(WINDOW).inner_margin(egui::Margin::symmetric(12, 6))
 }
 
 pub fn primary(text: &str) -> egui::Button<'_> {
     egui::Button::new(egui::RichText::new(text).font(bold(14.0)).color(Color32::from_rgb(4, 22, 30)))
         .fill(CYAN).stroke(Stroke::new(1.0_f32, Color32::from_rgb(100, 235, 250)))
-        .min_size(egui::vec2(136.0, 32.0))
+        .min_size(egui::vec2(136.0, CONTROL_HEIGHT))
 }
 
 pub fn heading(ui: &mut egui::Ui, text: &str) {
@@ -141,7 +147,7 @@ pub fn window_icon() -> egui::IconData {
 
 /// Lightweight monitor symbol; no icon font or additional dependencies.
 pub fn monitor_icon(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
     let at = |x: f32, y: f32| r.min + egui::vec2(x * r.width(), y * r.height());
     let stroke = Stroke::new(1.5, TITLE);
     let p = ui.painter();
@@ -151,12 +157,92 @@ pub fn monitor_icon(ui: &mut egui::Ui) {
     p.line_segment([at(0.28, 0.88), at(0.72, 0.88)], stroke);
 }
 
-/// Read-only path field, aligned to the left with the shared field visuals.
+/// Vertically centered, clipped path with full path available in a tooltip.
 pub fn path_field(ui: &mut egui::Ui, path: &str, width: f32) {
-    let mut display = path.to_owned();
-    ui.add_sized([width, 32.0],
-        egui::TextEdit::singleline(&mut display)
-            .interactive(false)
-            .desired_width(width))
-        .on_hover_text(path);
+    let (r, response) = ui.allocate_exact_size(egui::vec2(width, CONTROL_HEIGHT), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, CONTROL_RADIUS, FIELD);
+    p.rect_stroke(r, CONTROL_RADIUS, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+    let clip = egui::Rect::from_min_max(r.min + egui::vec2(10.0, 0.0), r.max - egui::vec2(10.0, 0.0));
+    p.with_clip_rect(clip.intersect(ui.clip_rect())).text(
+        egui::pos2(clip.left(), r.center().y), egui::Align2::LEFT_CENTER,
+        path, FontId::proportional(13.0), if ui.is_enabled() { TEXT } else { MUTED });
+    response.on_hover_text(path);
+}
+
+/// Flat, consistent typography and borders for the interval pair only.
+pub fn interval_style(ui: &mut egui::Ui) {
+    let s = ui.style_mut();
+    for kind in [TextStyle::Body, TextStyle::Button, TextStyle::Monospace] {
+        s.text_styles.insert(kind, FontId::proportional(13.0));
+    }
+    s.spacing.button_padding = egui::vec2(5.0, 3.0);
+    s.visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
+    s.visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    s.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+    s.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, CYAN);
+    s.visuals.extreme_bg_color = WINDOW;
+}
+
+#[derive(Clone, Copy)]
+pub enum Icon { Folder, Next, Refresh, Settings }
+
+/// Draw a compact icon in a real egui button (including keyboard focus).
+pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str, accent: bool) -> egui::Response {
+    let response = ui.add_sized([CONTROL_HEIGHT, CONTROL_HEIGHT], egui::Button::new("").frame(false))
+        .on_hover_text(label);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    let p = ui.painter();
+    let r = response.rect.shrink(6.0);
+    let at = |x: f32,y: f32| r.min + egui::vec2(x*r.width(),y*r.height());
+    let color = if !ui.is_enabled() { MUTED.gamma_multiply(0.55) }
+        else if accent || response.hovered() || response.has_focus() { CYAN } else { TEXT };
+    let stroke = Stroke::new(1.5, color);
+    if response.hovered() || response.has_focus() {
+        p.rect_stroke(response.rect, CONTROL_RADIUS, Stroke::new(1.0, color), egui::StrokeKind::Inside);
+    }
+    match icon {
+        Icon::Folder => {
+            p.add(egui::Shape::closed_line(vec![at(0.05,0.2),at(0.4,0.2),at(0.52,0.35),at(0.94,0.35),at(0.94,0.85),at(0.05,0.85)],stroke));
+        }
+        Icon::Next => {
+            p.add(egui::Shape::closed_line(vec![at(0.16,0.12),at(0.68,0.5),at(0.16,0.88)],stroke));
+            p.line_segment([at(0.83,0.12),at(0.83,0.88)],stroke);
+        }
+        Icon::Refresh => {
+            let points=(0..=20).map(|i|{
+                let a=0.25+ i as f32 * 5.2/20.0;
+                r.center()+egui::vec2(a.cos(),a.sin())*r.width()*0.38
+            }).collect::<Vec<_>>();
+            let end=*points.last().unwrap();
+            p.add(egui::Shape::line(points,stroke));
+            p.add(egui::Shape::line(vec![end+egui::vec2(-4.0,-1.0),end,end+egui::vec2(0.0,4.0)],stroke));
+        }
+        Icon::Settings => {
+            let points=(0..32).map(|i|{
+                let a=i as f32*std::f32::consts::TAU/32.0;
+                let radius=if i%4==0 || i%4==3 {0.35} else {0.47};
+                r.center()+egui::vec2(a.cos(),a.sin())*r.width()*radius
+            }).collect::<Vec<_>>();
+            p.add(egui::Shape::closed_line(points,stroke));
+            p.circle_stroke(r.center(),r.width()*0.17,stroke);
+        }
+    }
+    response
+}
+
+/// Global playback switch: same action/state as the tray controls.
+pub fn playback_switch(ui: &mut egui::Ui, running: bool, label: &str) -> egui::Response {
+    let response = ui.add_sized([38.0, CONTROL_HEIGHT], egui::Button::new("").frame(false))
+        .on_hover_text(label);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), running, label));
+    let track = egui::Rect::from_center_size(response.rect.center(), egui::vec2(38.0, 20.0));
+    let p=ui.painter();
+    p.rect_filled(track, 10, if running { CYAN } else { BORDER });
+    if response.hovered() || response.has_focus() {
+        p.rect_stroke(track.expand(2.0), 12, Stroke::new(1.0,CYAN), egui::StrokeKind::Inside);
+    }
+    let x = if running {track.right()-10.0} else {track.left()+10.0};
+    p.circle_filled(egui::pos2(x,track.center().y),7.0,if running {Color32::from_rgb(4,22,30)} else {MUTED});
+    response
 }

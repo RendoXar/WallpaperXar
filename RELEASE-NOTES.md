@@ -1,9 +1,9 @@
-# WallpaperXar 0.5.1 — SEAMLESS REFINEMENT
+# WallpaperXar 0.5.2 — COMPACT SEAMLESS UI
 
-- Left-aligned image-folder fields and consistent monitor controls.
-- Compact monitor headings with a geometric monitor icon and muted resolution.
-- Exact, readable interval display (whole units or M:SS / H:MM:SS); existing decimal input and stored seconds are preserved.
-- Remove unused design helpers, legacy window banner and its direct image-decoder dependency.
-- Preserve the slideshow engine, settings, tray integration and update/recovery behavior.
+- Smaller, resizable utility window; compact icon actions and vertically centered path fields.
+- Flat, readable interval controls with exact seconds retained.
+- Manual mode per monitor: keep the current wallpaper until an explicit Next image action; remember the previous interval.
+- Replace the large playback button with a cyan switch and green running status.
+- Keep existing settings, tray controls and verified-update/recovery behavior. No new dependencies.
 
 Windows x64. Unsigned; verify SHA256SUMS.txt. No launcher or installer required.

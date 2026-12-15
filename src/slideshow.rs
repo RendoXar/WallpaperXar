@@ -54,7 +54,7 @@ fn configure(state:&mut Snapshot,old:&mut BTreeMap<String,Assignment>,new:BTreeM
     state.playback.retain(|id,p|{
         let Some(next)=new.get(id) else{return false};
         if old.get(id).is_none_or(|a|a.folder!=next.folder){*p=Playback::default();}
-        else if old.get(id).is_some_and(|a|a.seconds!=next.seconds||a.shuffle!=next.shuffle||a.enabled!=next.enabled){
+        else if old.get(id).is_some_and(|a|a.seconds!=next.seconds||a.shuffle!=next.shuffle||a.enabled!=next.enabled||a.manual!=next.manual){
             p.due=None;
         }
         true
@@ -79,10 +79,10 @@ fn advance(state:&mut Snapshot,assignments:&BTreeMap<String,Assignment>,id:&str)
         Ok(None)=>{p.current=None;p.attempted=None;p.error=None;p.empty=true;}
         Err(e)=>{p.error=Some(e);p.empty=false;}
     }
-    p.due=Some(Instant::now()+Duration::from_secs(u64::from(a.seconds.max(1))));
+    p.due=(!a.manual).then(||Instant::now()+Duration::from_secs(u64::from(a.seconds.max(1))));
 }
-fn active_ids(state:&Snapshot,assignments:&BTreeMap<String,Assignment>)->Vec<String>{
-    state.monitors.iter().filter(|m|assignments.get(&m.id).is_some_and(|a|a.enabled&&a.folder.is_some())).map(|m|m.id.clone()).collect()
+fn automatic_ids(state:&Snapshot,assignments:&BTreeMap<String,Assignment>)->Vec<String>{
+    state.monitors.iter().filter(|m|assignments.get(&m.id).is_some_and(|a|a.enabled&&!a.manual&&a.folder.is_some())).map(|m|m.id.clone()).collect()
 }
 fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:BTreeMap<String,Assignment>,mut state:Snapshot){
     let mut refresh=Instant::now();
@@ -101,7 +101,7 @@ fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:B
         }
         let mut due=std::mem::take(&mut manual);
         if state.running{
-            for id in active_ids(&state,&assignments){
+            for id in automatic_ids(&state,&assignments){
                 if state.playback.get(&id).and_then(|p|p.due).is_none_or(|d|d<=Instant::now()){due.push(id);}
             }
         }
@@ -110,7 +110,7 @@ fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:B
         *view.lock().unwrap_or_else(|e|e.into_inner())=state.clone();
         let mut wake=refresh;
         if state.running{
-            for id in active_ids(&state,&assignments){
+            for id in automatic_ids(&state,&assignments){
                 wake=wake.min(state.playback.get(&id).and_then(|p|p.due).unwrap_or_else(Instant::now));
             }
         }
@@ -141,6 +141,20 @@ fn worker(rx:mpsc::Receiver<Command>,view:Arc<Mutex<Snapshot>>,mut assignments:B
 mod tests{
     use super::*;
     #[test]
+    fn manual_displays_are_never_scheduled_automatically(){
+        let monitor=|id:&str|Monitor{id:id.to_owned(),width:1920,height:1080,x:0,y:0};
+        let state=Snapshot{monitors:vec![monitor("a"),monitor("b"),monitor("c")],..Default::default()};
+        let folder=Some(PathBuf::from("wallpapers"));
+        let mut assignments=BTreeMap::from([
+            ("a".into(),Assignment{folder:folder.clone(),manual:true,..Default::default()}),
+            ("b".into(),Assignment{folder:folder.clone(),..Default::default()}),
+            ("c".into(),Assignment{folder,enabled:false,..Default::default()}),
+        ]);
+        assert_eq!(automatic_ids(&state,&assignments),vec!["b".to_owned()]);
+        assignments.get_mut("a").unwrap().manual=false;
+        assert_eq!(automatic_ids(&state,&assignments),vec!["a".to_owned(),"b".to_owned()]);
+    }
+    #[test]
     fn changing_one_display_preserves_the_other_timer(){
         let mut assignments=BTreeMap::from([("a".to_owned(),Assignment::default()),("b".to_owned(),Assignment::default())]);
         let due=Instant::now()+Duration::from_secs(60);
@@ -155,5 +169,10 @@ mod tests{
         new.get_mut("a").unwrap().unit=Some(crate::settings::TimeUnit::Seconds);
         configure(&mut state,&mut assignments,new);
         assert_eq!(state.playback["a"].due,Some(due));
+        let mut new=assignments.clone();
+        new.get_mut("a").unwrap().manual=true;
+        configure(&mut state,&mut assignments,new);
+        assert!(state.playback["a"].due.is_none());
+        assert_eq!(state.playback["b"].due,Some(due));
     }
 }
