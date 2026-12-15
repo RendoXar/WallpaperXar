@@ -1,25 +1,31 @@
 //! The Windows shell picker runs in a short-lived invocation of our own EXE.
 //! A private pipe gates startup until the child belongs to a kill-on-close job.
+use slint::winit_030::winit::raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
+    Win32WindowHandle, WindowHandle,
+};
 use std::{
     io::{Read, Write},
     num::NonZeroIsize,
-    os::windows::{ffi::{OsStrExt, OsStringExt}, io::AsRawHandle, process::CommandExt},
+    os::windows::{
+        ffi::{OsStrExt, OsStringExt},
+        io::AsRawHandle,
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread::{self, JoinHandle},
-};
-use slint::winit_030::winit::raw_window_handle::{
-    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
-    WindowHandle, Win32WindowHandle,
 };
 use windows::{
     core::PCWSTR,
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND},
         System::{
-            JobObjects::{AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject,
-                JobObjectExtendedLimitInformation, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE},
+            JobObjects::{
+                AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+                SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            },
             Threading::CREATE_NO_WINDOW,
         },
         UI::{
@@ -33,7 +39,9 @@ const MODE: &str = "--xar-folder-dialog";
 const MAX_PATH_BYTES: usize = 65534;
 type Selection = Result<Option<PathBuf>, String>;
 
-fn hwnd(owner: NonZeroIsize) -> HWND { HWND(owner.get() as *mut std::ffi::c_void) }
+fn hwnd(owner: NonZeroIsize) -> HWND {
+    HWND(owner.get() as *mut std::ffi::c_void)
+}
 
 fn belongs_to(owner: NonZeroIsize, pid: u32) -> bool {
     let mut actual = 0;
@@ -44,7 +52,9 @@ struct Owner(NonZeroIsize);
 impl HasWindowHandle for Owner {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
         // The parent process keeps its native window alive until the request ends.
-        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(self.0))) })
+        Ok(unsafe {
+            WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(self.0)))
+        })
     }
 }
 impl HasDisplayHandle for Owner {
@@ -54,40 +64,69 @@ impl HasDisplayHandle for Owner {
 }
 
 fn encode(path: &Path) -> Vec<u8> {
-    path.as_os_str().encode_wide().flat_map(u16::to_le_bytes).collect()
+    path.as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 fn decode(bytes: &[u8]) -> Selection {
-    if bytes.is_empty() { return Ok(None); }
-    if bytes.len() > MAX_PATH_BYTES || bytes.len() % 2 != 0 {
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    if bytes.len() > MAX_PATH_BYTES || !bytes.len().is_multiple_of(2) {
         return Err("Invalid folder dialog response".into());
     }
-    let wide: Vec<u16> = bytes.chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
-    if wide.contains(&0) { return Err("Invalid folder dialog path".into()); }
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let wide: Vec<u16> = pairs.iter().copied().map(u16::from_le_bytes).collect();
+    if wide.contains(&0) {
+        return Err("Invalid folder dialog path".into());
+    }
     let path = PathBuf::from(std::ffi::OsString::from_wide(&wide));
-    if !path.is_absolute() { return Err("Folder dialog returned a relative path".into()); }
+    if !path.is_absolute() {
+        return Err("Folder dialog returned a relative path".into());
+    }
     Ok(Some(path))
 }
 
 /// Called before single-instance handling, settings, updater acknowledgement or Slint startup.
 pub fn helper_mode() {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new(MODE)) { return; }
+    if args.next().as_deref() != Some(std::ffi::OsStr::new(MODE)) {
+        return;
+    }
     let result = (|| -> Result<(), String> {
-        let owner = args.next().and_then(|v| v.to_str()?.parse::<isize>().ok())
-            .and_then(NonZeroIsize::new).ok_or("Missing dialog owner")?;
-        let pid = args.next().and_then(|v| v.to_str()?.parse::<u32>().ok())
+        let owner = args
+            .next()
+            .and_then(|v| v.to_str()?.parse::<isize>().ok())
+            .and_then(NonZeroIsize::new)
+            .ok_or("Missing dialog owner")?;
+        let pid = args
+            .next()
+            .and_then(|v| v.to_str()?.parse::<u32>().ok())
             .ok_or("Missing dialog owner process")?;
-        if args.next().is_some() { return Err("Unexpected dialog arguments".into()); }
+        if args.next().is_some() {
+            return Err("Unexpected dialog arguments".into());
+        }
         let mut gate = [0u8];
-        std::io::stdin().read_exact(&mut gate).map_err(|e| e.to_string())?;
-        if gate != [1] || !belongs_to(owner, pid) { return Err("Invalid dialog owner".into()); }
+        std::io::stdin()
+            .read_exact(&mut gate)
+            .map_err(|e| e.to_string())?;
+        if gate != [1] || !belongs_to(owner, pid) {
+            return Err("Invalid dialog owner".into());
+        }
         // Keep exactly the same rfd Windows picker, but never initialize it in the parent.
-        if let Some(path) = rfd::FileDialog::new().set_parent(&Owner(owner)).pick_folder() {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_parent(&Owner(owner))
+            .pick_folder()
+        {
             let bytes = encode(&path);
-            if bytes.len() > MAX_PATH_BYTES || bytes.is_empty() { return Err("Invalid folder path length".into()); }
+            if bytes.len() > MAX_PATH_BYTES || bytes.is_empty() {
+                return Err("Invalid folder path length".into());
+            }
             let mut out = std::io::stdout().lock();
-            out.write_all(&bytes).and_then(|_| out.flush()).map_err(|e| e.to_string())?;
+            out.write_all(&bytes)
+                .and_then(|_| out.flush())
+                .map_err(|e| e.to_string())?;
         }
         Ok(())
     })();
@@ -101,15 +140,23 @@ impl Job {
             let job = Self(CreateJobObjectW(None, PCWSTR::null()).map_err(|e| e.to_string())?);
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            SetInformationJobObject(job.0, JobObjectExtendedLimitInformation,
+            SetInformationJobObject(
+                job.0,
+                JobObjectExtendedLimitInformation,
                 (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                std::mem::size_of_val(&info) as u32).map_err(|e| e.to_string())?;
+                std::mem::size_of_val(&info) as u32,
+            )
+            .map_err(|e| e.to_string())?;
             Ok(job)
         }
     }
 }
 impl Drop for Job {
-    fn drop(&mut self) { unsafe { let _ = CloseHandle(self.0); } }
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
 }
 
 /// Owned by the UI controller only while the dialog is pending.
@@ -119,31 +166,55 @@ pub struct Request {
     owner: NonZeroIsize,
 }
 impl Request {
-    pub fn start(owner: NonZeroIsize, complete: impl FnOnce(Selection) + Send + 'static) -> Result<Self, String> {
+    pub fn start(
+        owner: NonZeroIsize,
+        complete: impl FnOnce(Selection) + Send + 'static,
+    ) -> Result<Self, String> {
         let pid = std::process::id();
         if !belongs_to(owner, pid) || !unsafe { IsWindowEnabled(hwnd(owner)).as_bool() } {
             return Err("Folder dialog owner unavailable".into());
         }
         let job = Job::new()?;
         let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
-            .arg(MODE).arg(owner.get().to_string()).arg(pid.to_string())
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(|e| e.to_string())?;
+            .arg(MODE)
+            .arg(owner.get().to_string())
+            .arg(pid.to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .spawn()
+            .map_err(|e| e.to_string())?;
         if let Err(e) = unsafe { AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) } {
             let _ = child.kill();
             let _ = child.wait();
             return Err(e.to_string());
         }
-        let mut gate = child.stdin.take().ok_or("Missing folder dialog startup pipe")?;
-        let waiter = thread::Builder::new().name("xar-folder-wait".into()).spawn(move || {
-            // wait_with_output drains stdout while waiting, including long UTF-16 paths.
-            let result = child.wait_with_output().map_err(|e| e.to_string()).and_then(|out| {
-                if !out.status.success() { return Err(format!("Folder dialog exited: {}", out.status)); }
-                decode(&out.stdout)
-            });
-            complete(result);
-        }).map_err(|e| e.to_string())?;
-        let request = Self { job: Some(job), waiter: Some(waiter), owner };
+        let mut gate = child
+            .stdin
+            .take()
+            .ok_or("Missing folder dialog startup pipe")?;
+        let waiter = thread::Builder::new()
+            .name("xar-folder-wait".into())
+            .spawn(move || {
+                // wait_with_output drains stdout while waiting, including long UTF-16 paths.
+                let result = child
+                    .wait_with_output()
+                    .map_err(|e| e.to_string())
+                    .and_then(|out| {
+                        if !out.status.success() {
+                            return Err(format!("Folder dialog exited: {}", out.status));
+                        }
+                        decode(&out.stdout)
+                    });
+                complete(result);
+            })
+            .map_err(|e| e.to_string())?;
+        let request = Self {
+            job: Some(job),
+            waiter: Some(waiter),
+            owner,
+        };
         // If this fails, Request::drop kills the child and joins the waiter.
         gate.write_all(&[1]).map_err(|e| e.to_string())?;
         drop(gate);
@@ -155,11 +226,16 @@ impl Drop for Request {
         // Closing the job also handles exit/update while the dialog is open.
         // On normal completion the child has already exited.
         drop(self.job.take());
-        if let Some(waiter) = self.waiter.take() { let _ = waiter.join(); }
+        if let Some(waiter) = self.waiter.take() {
+            let _ = waiter.join();
+        }
         // A killed/crashed native picker may not have restored its modal owner.
-        if belongs_to(self.owner, std::process::id()) &&
-            !unsafe { IsWindowEnabled(hwnd(self.owner)).as_bool() } {
-            unsafe { let _ = EnableWindow(hwnd(self.owner), true); }
+        if belongs_to(self.owner, std::process::id())
+            && !unsafe { IsWindowEnabled(hwnd(self.owner)).as_bool() }
+        {
+            unsafe {
+                let _ = EnableWindow(hwnd(self.owner), true);
+            }
         }
     }
 }
@@ -171,7 +247,7 @@ mod tests {
     fn job_fixture() {
         // This fixture is inert in the ordinary test run.
         if std::env::var_os("XAR_TEST_FOLDER_JOB").is_some() {
-            let mut gate=[0u8];
+            let mut gate = [0u8];
             if std::io::stdin().read_exact(&mut gate).is_ok() {
                 thread::sleep(std::time::Duration::from_secs(30));
             }
@@ -180,27 +256,42 @@ mod tests {
 
     #[test]
     fn closing_job_terminates_only_its_child() {
-        use std::time::{Duration,Instant};
+        use std::time::{Duration, Instant};
         for _ in 0..5 {
-            let job=Job::new().unwrap();
-            let mut child=Command::new(std::env::current_exe().unwrap())
-                .args(["--exact","folder_dialog::tests::job_fixture","--nocapture"])
-                .env("XAR_TEST_FOLDER_JOB","1")
-                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
-                .creation_flags(CREATE_NO_WINDOW.0).spawn().unwrap();
-            if let Err(e)=unsafe{AssignProcessToJobObject(job.0,HANDLE(child.as_raw_handle()))}{
-                let _=child.kill();let _=child.wait();
+            let job = Job::new().unwrap();
+            let mut child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "folder_dialog::tests::job_fixture",
+                    "--nocapture",
+                ])
+                .env("XAR_TEST_FOLDER_JOB", "1")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW.0)
+                .spawn()
+                .unwrap();
+            if let Err(e) =
+                unsafe { AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) }
+            {
+                let _ = child.kill();
+                let _ = child.wait();
                 panic!("Could not assign test child to job: {e}");
             }
-            let mut gate=child.stdin.take().unwrap();
-            gate.write_all(&[1]).unwrap();drop(gate);
+            let mut gate = child.stdin.take().unwrap();
+            gate.write_all(&[1]).unwrap();
+            drop(gate);
             // The child has a 30s lifetime; job closure must stop it promptly.
             drop(job);
-            let deadline=Instant::now()+Duration::from_secs(5);
+            let deadline = Instant::now() + Duration::from_secs(5);
             loop {
-                if child.try_wait().unwrap().is_some(){break;}
-                if Instant::now()>=deadline{
-                    let _=child.kill();let _=child.wait();
+                if child.try_wait().unwrap().is_some() {
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
                     panic!("Job child survived closure");
                 }
                 thread::sleep(Duration::from_millis(20));

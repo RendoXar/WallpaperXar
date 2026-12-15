@@ -11,10 +11,6 @@ on:
         description: Prepare a draft GitHub release after a successful build
         type: boolean
         default: false
-      quality_review:
-        description: One-off Rustfmt and Clippy review (no executable or release)
-        type: boolean
-        default: false
 
 concurrency:
   group: windows-build-${{ github.ref }}
@@ -24,59 +20,7 @@ permissions:
   contents: read
 
 jobs:
-  quality:
-    if: github.event_name == 'workflow_dispatch' && inputs.quality_review
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - name: Require isolated non-release review
-        shell: pwsh
-        env:
-          DRAFT_RELEASE: ${{ inputs.draft_release }}
-        run: |
-          if ($env:GITHUB_REF -ne 'refs/heads/experiment/isolated-folder-dialog' -or $env:DRAFT_RELEASE -eq 'true') {
-            throw "Quality review is restricted to the isolated experiment without release"
-          }
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Install pinned Rust QA components
-        run: |
-          rustup component add rustfmt clippy
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustc --version
-          cargo fmt --version
-          cargo clippy --version
-      - name: Format Rust source and report exact changes
-        shell: pwsh
-        run: |
-          cargo fmt --all
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo fmt --all -- --check
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --check
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --stat
-          $files = @(git diff --name-only -- '*.rs')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($file in $files) {
-            if ($file -notmatch '^(src/[A-Za-z0-9_./-]+\.rs|build\.rs)$') {
-              throw "Unexpected formatted path: $file"
-            }
-            $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PWD.Path $file)))
-            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-            Write-Output "XAR_FMT_BEGIN|$file|$($data.Length)|$hash"
-            for ($offset = 0; $offset -lt $data.Length; $offset += 1000) {
-              $part = $data.Substring($offset, [Math]::Min(1000, $data.Length - $offset))
-              Write-Output "XAR_FMT_DATA|$file|$offset|$part"
-            }
-            Write-Output "XAR_FMT_END|$file"
-          }
-          Write-Output "XAR_FMT_COMPLETE|$($files.Count)"
-      - name: Clippy review
-        run: cargo clippy --locked --all-targets
-
   windows:
-    if: github.event_name != 'workflow_dispatch' || !inputs.quality_review
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -100,6 +44,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $legacy = $graph | Select-String -Pattern '^(eframe|egui|egui_glow|egui-winit|glow|glutin(-winit)?|femtovg|i-slint-renderer-femtovg|i-slint-renderer-skia|wgpu(-core|-hal)?) v'
           if ($legacy) { $legacy; throw "Unexpected GPU or legacy UI dependency in active graph" }
+      - name: Final experiment code-quality gate
+        if: github.ref == 'refs/heads/experiment/isolated-folder-dialog'
+        shell: pwsh
+        run: |
+          rustup component add rustfmt clippy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test core functions
         run: cargo test --locked
       - name: Build Windows executable
@@ -139,7 +93,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   draft:
-    if: github.event_name == 'push' || (inputs.draft_release && !inputs.quality_review)
+    if: github.event_name == 'push' || inputs.draft_release
     needs: windows
     runs-on: windows-latest
     permissions:
