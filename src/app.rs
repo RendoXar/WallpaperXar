@@ -59,6 +59,8 @@ pub struct WallpaperXar{
     hidden:bool,
     last_window_size:slint::LogicalSize,
     folder_pending:bool,
+    #[cfg(windows)] folder_request:Option<crate::folder_dialog::Request>,
+    #[cfg(windows)] folder_generation:u64,
     booted:bool,
     open_requested:bool,
     exiting:bool,
@@ -72,7 +74,7 @@ impl WallpaperXar{
         let rows=Rc::new(VecModel::from(Vec::<MonitorView>::new()));
         ui.set_monitors(ModelRc::from(rows.clone()));
         let mut app=Self{ui:ui.as_weak(),rows,saved:settings.clone(),settings,slideshow,sent_assignments,status,error,updater:Default::default(),
-            #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,hidden:false,last_window_size:slint::LogicalSize::new(760.,540.),folder_pending:false,booted:false,open_requested:false,exiting:false};
+            #[cfg(windows)] tray:None,#[cfg(windows)] autostart:None,hidden:false,last_window_size:slint::LogicalSize::new(760.,540.),folder_pending:false,#[cfg(windows)] folder_request:None,#[cfg(windows)] folder_generation:0,booted:false,open_requested:false,exiting:false};
         #[cfg(windows)]{
             match Tray::new(app.settings.english,app.slideshow.sender()){Ok(tray)=>app.tray=Some(tray),Err(e)=>app.fail(e)}
             match desktop::startup_enabled(){Ok(enabled)=>app.autostart=Some(enabled),Err(e)=>app.fail(e)}
@@ -142,6 +144,39 @@ impl WallpaperXar{
         f(self.settings.monitors.entry(id.to_owned()).or_default());
         self.changed();
     }
+    #[cfg(windows)]
+    fn folder(&mut self,id:&str){
+        use slint::winit_030::winit::raw_window_handle::{HasWindowHandle,RawWindowHandle};
+        if self.folder_pending||self.exiting||self.hidden||self.settings.monitors.get(id).is_some_and(|x|!x.enabled){return;}
+        let owner=self.ui.upgrade().and_then(|ui|ui.window().with_winit_window(|w|{
+            match w.window_handle().ok()?.as_raw(){RawWindowHandle::Win32(h)=>Some(h.hwnd),_=>None}
+        }).flatten());
+        let Some(owner)=owner else{self.fail(t(self.settings.english,"Ordnerdialog nicht verfügbar","Folder dialog unavailable"));self.render();return;};
+        self.folder_pending=true;
+        let id=id.to_owned();
+        self.folder_generation=self.folder_generation.wrapping_add(1);
+        let generation=self.folder_generation;
+        match crate::folder_dialog::Request::start(owner,move|result|{
+            let _=slint::invoke_from_event_loop(move||dispatch(|a|{
+                // Ignore stale completions after shutdown or a failed startup.
+                if a.folder_request.is_none()||a.folder_generation!=generation{return;}
+                drop(a.folder_request.take());
+                a.folder_pending=false;
+                if a.exiting{return;}
+                match result{
+                    Ok(Some(folder)) if !a.settings.monitors.get(&id).is_some_and(|x|!x.enabled)=>{
+                        a.edit(&id,|x|x.folder=Some(folder));
+                    }
+                    Err(e)=>{a.fail(e);a.render();}
+                    _=>{}
+                }
+            }));
+        }){
+            Ok(request)=>self.folder_request=Some(request),
+            Err(e)=>{self.folder_pending=false;self.fail(e);self.render();}
+        }
+    }
+    #[cfg(not(windows))]
     fn folder(&mut self,id:&str){
         if self.folder_pending||self.settings.monitors.get(id).is_some_and(|x|!x.enabled){return;}
         self.folder_pending=true;
@@ -194,6 +229,7 @@ impl WallpaperXar{
         self.changed();
     }
     fn reset(&mut self){
+        if self.folder_pending{return;}
         #[cfg(windows)] let startup_result=desktop::set_startup(false);
         #[cfg(not(windows))] let startup_result:Result<(),String>=Ok(());
         match startup_result.and_then(|_|Settings::reset()){
@@ -214,6 +250,7 @@ impl WallpaperXar{
             1=>self.updater.start_download(),
             2=>self.updater.discard(),
             3=>{
+                if self.folder_pending{return;}
                 if self.ui.upgrade().is_some_and(|u|u.get_reset_open()){return;}
                 self.sync_assignments();self.save();
                 if self.saved!=self.settings{self.updater.error("Settings could not be saved");}
@@ -294,7 +331,7 @@ impl WallpaperXar{
         }
     }
     fn show(&mut self){
-        if self.exiting{return;}
+        if self.exiting||self.folder_pending{return;}
         self.open_requested=true;
         let Some(ui)=self.ui.upgrade()else{return;};
         let window=ui.window();
@@ -324,6 +361,7 @@ impl WallpaperXar{
         window.with_winit_window(|w|w.focus_window());
     }
     fn hide(&mut self){
+        if self.folder_pending{return;}
         #[cfg(windows)] if self.tray.is_some()&&!self.hidden{
             if let Some(ui)=self.ui.upgrade(){
                 let window=ui.window();
@@ -345,7 +383,11 @@ impl WallpaperXar{
         self.shutdown();
         let _=slint::quit_event_loop();
     }
-    pub fn shutdown(&mut self){self.slideshow.send(SlideCommand::Quit);self.save();}
+    pub fn shutdown(&mut self){
+        #[cfg(windows)] drop(self.folder_request.take());
+        self.folder_pending=false;
+        self.slideshow.send(SlideCommand::Quit);self.save();
+    }
     fn window_command(&mut self,command:i32){
         let Some(ui)=self.ui.upgrade()else{return;};
         let window=ui.window();

@@ -2,6 +2,9 @@
 
 Read [shared RendoXar agent rules](https://github.com/RendoXar/RendoXar/blob/main/AGENTS.md), then this file. Other docs only when relevant.
 
+## Isolated folder-dialog experiment
+- This branch only, based on successful build #23 / `0d8743c`: run the existing native rfd picker in a short-lived invocation of the same executable. No second executable, no resident service, no allocator changes or RAM trimming. See [dialog acceptance](docs/ISOLATED-FOLDER-DIALOG.md). No release, no production adoption until native acceptance.
+
 ## Development candidate — 0.6.0 (15 December 2026)
 - Slint 1.17.1 software-only port; no egui/eframe/Glow in production source. Existing settings, playback, native tray and update helper retained. No working-set trimming. See [native acceptance](docs/SLINT-ACCEPTANCE.md). Native acceptance, dependency-graph check, Windows build and release approval remain pending. Published main baseline below remains 0.5.6.
 

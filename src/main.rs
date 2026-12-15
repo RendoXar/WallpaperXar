@@ -7,11 +7,15 @@ mod slideshow;
 mod wallpaper;
 #[cfg(windows)]
 mod desktop;
+#[cfg(windows)]
+mod folder_dialog;
 
 use slint::ComponentHandle;
 slint::include_modules!();
 
 fn main() -> Result<(),Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    folder_dialog::helper_mode();
     if updater::helper_mode(){return Ok(());}
     #[cfg(windows)]
     let mut instance=match desktop::Instance::acquire(){
