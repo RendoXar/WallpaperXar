@@ -46,17 +46,17 @@ fn checksum(text:&str,name:&str)->Result<String>{
     }
     found.ok_or_else(||"Update checksum missing".into())
 }
-fn fetch(url:&str,max:u64)->Result<Vec<u8>>{
+fn fetch(url:&str,max:u64,capacity:usize)->Result<Vec<u8>>{
     let agent:ureq::Agent=ureq::Agent::config_builder()
         .https_only(true).timeout_global(Some(Duration::from_secs(60))).build().into();
     let response=agent.get(url).header("User-Agent",format!("{PRODUCT}/{VERSION}")).call()?;
-    let mut data=Vec::new();
+    let mut data=Vec::with_capacity(capacity);
     response.into_parts().1.into_reader().take(max+1).read_to_end(&mut data)?;
     if data.len() as u64>max{return Err("Download exceeds permitted size".into());}
     Ok(data)
 }
 fn check()->Result<Option<Offer>>{
-    let data=fetch(&format!("https://api.github.com/repos/{REPO}/releases/latest"),1024*1024)?;
+    let data=fetch(&format!("https://api.github.com/repos/{REPO}/releases/latest"),1024*1024,0)?;
     let release:Release=serde_json::from_slice(&data)?;
     let remote=version(&release.tag_name).ok_or("Unsupported release version")?;
     let local=version(VERSION).ok_or("Invalid local version")?;
@@ -69,11 +69,10 @@ fn check()->Result<Option<Offer>>{
 }
 fn download(offer:Offer)->Result<Package>{
     let base=format!("https://github.com/{REPO}/releases/download/{}",offer.tag);
-    let manifest=fetch(&format!("{base}/SHA256SUMS.txt"),16*1024)?;
+    let manifest=fetch(&format!("{base}/SHA256SUMS.txt"),16*1024,0)?;
     let hash=checksum(std::str::from_utf8(&manifest)?,&offer.asset)?;
-    let mut bytes=fetch(&format!("{base}/{}",offer.asset),offer.size)?;
+    let bytes=fetch(&format!("{base}/{}",offer.asset),offer.size,usize::try_from(offer.size+1)?)?;
     if bytes.len() as u64!=offer.size||!bytes.starts_with(b"MZ")||sha(&bytes)!=hash{return Err("Update verification failed; original retained".into());}
-    bytes.shrink_to_fit();
     Ok(Package{offer,bytes,hash})
 }
 enum State{Idle,Checking,Current,Available(Offer),Downloading,Ready(Package),Error(String)}
@@ -143,13 +142,66 @@ impl Updater{
     }
     pub fn install(&mut self,en:bool)->Result<()>{
         let State::Ready(p)=&self.state else{return Err("No verified update".into());};
-        stage(p,en)
+        stage(p,en)?;
+        // The helper now owns the staged files; release the download before shutdown.
+        self.state=State::Idle;
+        Ok(())
     }
 }
 
 fn write_new(path:&Path,bytes:&[u8])->Result<()>{
     let mut f=fs::OpenOptions::new().write(true).create_new(true).open(path)?;
     f.write_all(bytes)?;f.sync_all()?;Ok(())
+}
+/// Copy without allocating an executable-sized buffer or overwriting an existing file.
+fn copy_new(source:&Path,target:&Path)->Result<()>{
+    if !regular(source){return Err("Unsafe source file".into());}
+    let mut from=fs::File::open(source)?;
+    let mut to=fs::OpenOptions::new().write(true).create_new(true).open(target)?;
+    std::io::copy(&mut from,&mut to)?;
+    to.sync_all()?;
+    Ok(())
+}
+/// Compare recovery bytes exactly, using two fixed-size buffers.
+fn files_equal(a:&Path,b:&Path)->Result<bool>{
+    let mut a=fs::File::open(a)?;
+    let mut b=fs::File::open(b)?;
+    let size=a.metadata()?.len();
+    if size!=b.metadata()?.len(){return Ok(false);}
+    let mut left=size;
+    let mut x=[0u8;16*1024];
+    let mut y=[0u8;16*1024];
+    while left>0{
+        let n=left.min(x.len() as u64) as usize;
+        a.read_exact(&mut x[..n])?;
+        b.read_exact(&mut y[..n])?;
+        if x[..n]!=y[..n]{return Ok(false);}
+        left-=n as u64;
+    }
+    Ok(a.read(&mut x[..1])?==0 && b.read(&mut y[..1])?==0)
+}
+/// Recheck the staged executable with bounded memory before any replacement.
+fn verify_staged(path:&Path,expected:&str,limit:u64)->Result<bool>{
+    if !regular(path){return Ok(false);}
+    let mut file=fs::File::open(path)?;
+    let size=file.metadata()?.len();
+    if size<2||size>limit{return Ok(false);}
+    let mut header=[0u8;2];
+    file.read_exact(&mut header)?;
+    if &header!=b"MZ"{return Ok(false);}
+    let mut hasher=Sha256::new();
+    hasher.update(header);
+    let mut reader=file.take(limit-2+1);
+    let mut buffer=[0u8;16*1024];
+    let mut total=2u64;
+    loop{
+        let n=reader.read(&mut buffer)?;
+        if n==0{break;}
+        total+=n as u64;
+        if total>limit{return Ok(false);}
+        hasher.update(&buffer[..n]);
+    }
+    Ok(total==size && format!("{:x}",hasher.finalize())==expected)
 }
 fn regular(path:&Path)->bool{fs::symlink_metadata(path).is_ok_and(|m|m.is_file()&&!m.file_type().is_symlink())}
 fn valid_stage(name:&str)->bool{
@@ -189,7 +241,7 @@ fn stage(p:&Package,en:bool)->Result<()>{
         write_new(&dir.join("new.exe"),&p.bytes)?;
         write_new(&dir.join("expected.sha256"),p.hash.as_bytes())?;
         let helper=dir.join("helper.exe");
-        write_new(&helper,&fs::read(&exe)?)?;
+        copy_new(&exe,&helper)?;
         let lock=fs::OpenOptions::new().read(true).write(true).create_new(true).share_mode(0).open(dir.join("wait.lock"))?;
         Command::new(helper).arg("--xar-update-helper").arg(if en{"en"}else{"de"}).current_dir(root).spawn()?;
         *parent_lock=Some(lock);
@@ -214,14 +266,13 @@ fn swap(target:&Path,new:&Path,backup:&Path)->Result<()>{
 }
 fn restore_previous(target:&Path,new:&Path,backup:&Path)->Result<()>{
     if !regular(backup){return Err("Recovery executable missing or unsafe".into());}
-    let original=fs::read(backup)?;
     if !absent(target){
         if !regular(target)||!absent(new){return Err("Unsafe recovery paths; backup retained".into());}
         fs::rename(target,new)?;
     }
     // Keep an independent backup until the restored process confirms startup.
-    write_new(target,&original)?;
-    if fs::read(target)?!=original{return Err("Restored executable verification failed; backup retained".into());}
+    copy_new(backup,target)?;
+    if !files_equal(backup,target)?{return Err("Restored executable verification failed; backup retained".into());}
     Ok(())
 }
 #[derive(Debug,PartialEq,Eq)]
@@ -297,8 +348,7 @@ fn helper(en:bool)->Result<()>{
         return Err("Incomplete or unsafe update".into());
     }
     let expected=fs::read_to_string(dir.join("expected.sha256"))?;
-    let bytes=fs::read(&new)?;
-    if bytes.len() as u64>MAX_EXE||!bytes.starts_with(b"MZ")||sha(&bytes)!=expected{
+    if !verify_staged(&new,&expected,MAX_EXE)?{
         return Err(t(en,"Die bereitgestellte EXE hat die Integritätsprüfung nicht bestanden.","Staged update failed verification.").into());
     }
     let deadline=Instant::now()+Duration::from_secs(60);
@@ -395,6 +445,34 @@ mod tests{
         assert!(checksum(&text,"other.exe").is_err());
         assert!(checksum(&format!("{text}{text}"),"app.exe").is_err());
         assert!(!valid_stage("../app"));assert!(valid_stage(&format!("{PREFIX}12-12345")));
+    }
+    #[test]fn streamed_verification_checks_all_bytes_header_and_limit(){
+        let dir=test_directory("stream-verify");
+        let path=dir.join("new.exe");
+        let mut bytes=vec![42u8;70_001];bytes[..2].copy_from_slice(b"MZ");
+        fs::write(&path,&bytes).unwrap();
+        let hash=sha(&bytes);
+        assert!(verify_staged(&path,&hash,bytes.len() as u64).unwrap());
+        assert!(!verify_staged(&path,&hash,bytes.len() as u64-1).unwrap());
+        bytes[60_000]^=1;fs::write(&path,&bytes).unwrap();
+        assert!(!verify_staged(&path,&hash,MAX_EXE).unwrap());
+        bytes[0]=0;fs::write(&path,&bytes).unwrap();
+        assert!(!verify_staged(&path,&sha(&bytes),MAX_EXE).unwrap());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]fn streamed_copy_preserves_bytes_and_never_overwrites(){
+        let dir=test_directory("stream-copy");
+        let a=dir.join("old.exe");let b=dir.join("copy.exe");
+        let bytes=vec![17u8;65_537];fs::write(&a,&bytes).unwrap();
+        copy_new(&a,&b).unwrap();
+        assert!(files_equal(&a,&b).unwrap());
+        assert!(copy_new(&a,&b).is_err());
+        assert_eq!(fs::read(&b).unwrap(),bytes);
+        let mut different=bytes.clone();different[65_536]=18;
+        fs::write(&b,&different).unwrap();
+        assert!(!files_equal(&a,&b).unwrap());
+        fs::write(&b,b"short").unwrap();assert!(!files_equal(&a,&b).unwrap());
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]fn swap_preserves_original_and_rejects_existing_backup(){
         let dir=std::env::temp_dir().join(format!("{PREFIX}{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));

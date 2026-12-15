@@ -1,10 +1,11 @@
-# WallpaperXar 0.5.5 — PERFORMANCE & STABILITY
+# WallpaperXar 0.5.6 — MEMORY OPTIMIZATION
 
-- Update eframe to 0.34.3, which includes the upstream Windows invisible-window event-loop fix (egui #7905).
-- Separate background logic from visible UI; keep the event-driven slideshow, startup and tray controls.
-- Refine the verified-update action and hide unavailable actions. Preserve explicit installation and recovery safeguards.
-- Avoid extra shuffle allocation, constrain download size to the verified offer and trim unused package capacity.
-- Fix known float-literal compiler warnings and update existing GitHub Actions to Node 24 versions.
-- Preserve the accepted main window and settings design; native CPU and memory measurements remain the acceptance gate.
+- Copy, verify and compare staged executables using bounded buffers instead of whole-file copies in memory.
+- Allocate the bounded update download once and release it after successful staging; preserve the verified in-memory download until installation is approved.
+- Select sorted or shuffled wallpapers directly from the directory without retaining a complete file list.
+- Add regression coverage for streaming verification, byte-exact recovery copies and selection behavior.
+- Keep the 0.5.5 CPU fix, appearance, settings, update consent, startup acknowledgement and recovery contract unchanged.
+
+Native idle memory and post-update process lifetime remain acceptance criteria. The installed previous version supplies the helper for the transition to 0.5.6.
 
 Windows x64. Unsigned; verify SHA256SUMS.txt. No launcher or installer required.

@@ -81,28 +81,45 @@ pub fn supported(path:&Path)->bool{
         ["jpg","jpeg","png","bmp","webp"].iter().any(|x|e.eq_ignore_ascii_case(x)))
 }
 
-pub fn images(folder:&Path)->Result<Vec<PathBuf>,String>{
-    let mut list=Vec::new();
-    for entry in std::fs::read_dir(folder).map_err(|e|e.to_string())?{
-        let entry=entry.map_err(|e|e.to_string())?;
-        if entry.file_type().map_err(|e|e.to_string())?.is_file(){
-            let path=entry.path();
-            if supported(&path){list.push(path);}
+/// Choose directly from a directory; retain only a bounded number of paths.
+pub fn next_in_folder(folder:&Path,current:Option<&Path>,shuffle:bool)->Result<Option<PathBuf>,String>{
+    let entries=std::fs::read_dir(folder).map_err(|e|e.to_string())?;
+    let paths=entries.filter_map(|entry|{
+        let entry=match entry{Ok(e)=>e,Err(e)=>return Some(Err(e.to_string()))};
+        match entry.file_type(){
+            Ok(kind) if kind.is_file()=>{
+                let path=entry.path();
+                supported(&path).then_some(Ok(path))
+            }
+            Ok(_)=>None,
+            Err(e)=>Some(Err(e.to_string())),
+        }
+    });
+    select_next(paths,current,shuffle)
+}
+/// Sorted playback keeps the minimum and next-greater path; shuffle uses
+/// reservoir sampling over every alternative, without retaining a file list.
+fn select_next(paths:impl IntoIterator<Item=Result<PathBuf,String>>,current:Option<&Path>,shuffle:bool)->Result<Option<PathBuf>,String>{
+    use rand::Rng;
+    let mut first:Option<PathBuf>=None;
+    let mut selected:Option<PathBuf>=None;
+    let mut alternatives=0usize;
+    let mut rng=rand::rng();
+    for path in paths{
+        let path=path?;
+        if shuffle{
+            if Some(path.as_path())==current{first=Some(path);continue;}
+            alternatives+=1;
+            if rng.random_range(0..alternatives)==0{selected=Some(path);}
+        }else{
+            if first.as_ref().is_none_or(|p|path.as_path()<p.as_path()){first=Some(path.clone());}
+            if current.is_none_or(|p|path.as_path()>p)
+                && selected.as_ref().is_none_or(|p|path.as_path()<p.as_path()){
+                selected=Some(path);
+            }
         }
     }
-    list.sort();
-    Ok(list)
-}
-
-/// Sorted mode advances after the current path; shuffle avoids an immediate repeat.
-pub fn next(list:&[PathBuf],current:Option<&Path>,shuffle:bool)->Option<PathBuf>{
-    if list.is_empty(){return None;}
-    if shuffle && list.len()>1{
-        use rand::seq::IteratorRandom;
-        return list.iter().filter(|p|Some(p.as_path())!=current).choose(&mut rand::rng()).cloned();
-    }
-    let index=current.map(|p|list.partition_point(|x|x.as_path()<=p)%list.len()).unwrap_or(0);
-    Some(list[index].clone())
+    Ok(selected.or(first))
 }
 
 #[cfg(test)]
@@ -115,9 +132,15 @@ mod tests{
     }
     #[test]
     fn next_image_wraps_and_shuffle_avoids_repeat(){
-        let files=vec![PathBuf::from("a.png"),PathBuf::from("b.webp")];
-        assert_eq!(next(&files,Some(&files[1]),false),Some(files[0].clone()));
-        assert_eq!(next(&files,Some(&files[0]),true),Some(files[1].clone()));
-        assert!(next(&[],None,false).is_none());
+        let files=[PathBuf::from("c.jpg"),PathBuf::from("a.png"),PathBuf::from("b.webp")];
+        let choose=|current:Option<&Path>,shuffle|select_next(files.iter().cloned().map(Ok),current,shuffle).unwrap();
+        assert_eq!(choose(None,false),Some(files[1].clone()));
+        assert_eq!(choose(Some(&files[1]),false),Some(files[2].clone()));
+        assert_eq!(choose(Some(&files[0]),false),Some(files[1].clone()));
+        assert_eq!(choose(Some(Path::new("b.png")),false),Some(files[2].clone()));
+        for _ in 0..32{assert_ne!(choose(Some(&files[0]),true),Some(files[0].clone()));}
+        assert_eq!(select_next([Ok(files[0].clone())],Some(&files[0]),true).unwrap(),Some(files[0].clone()));
+        assert!(select_next(std::iter::empty(),None,false).unwrap().is_none());
+        assert!(select_next([Ok(files[0].clone()),Err("read error".into())],None,true).is_err());
     }
 }

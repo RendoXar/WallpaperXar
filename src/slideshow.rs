@@ -67,8 +67,8 @@ fn advance(state:&mut Snapshot,assignments:&BTreeMap<String,Assignment>,id:&str)
     if !a.enabled{return;}
     let Some(folder)=&a.folder else{return};
     let p=state.playback.entry(id.to_owned()).or_default();
-    let result=wallpaper::images(folder).and_then(|files|{
-        let Some(next)=wallpaper::next(&files,p.attempted.as_deref().or(p.current.as_deref()),a.shuffle) else{return Ok(None)};
+    let result=wallpaper::next_in_folder(folder,p.attempted.as_deref().or(p.current.as_deref()),a.shuffle).and_then(|next|{
+        let Some(next)=next else{return Ok(None)};
         // Advance the selection cursor even if Windows rejects a file.
         p.attempted=Some(next.clone());
         wallpaper::set(id,&next)?;
