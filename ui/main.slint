@@ -338,6 +338,9 @@ export component MainWindow inherits Window {
     min-width: 680px; min-height: 420px;
     no-frame: true; background: Xar.window;
     default-font-family: "Segoe UI"; default-font-size: 14px;
+    // Alternate the opaque backing item on tray restoration. A new full-window
+    // item invalidates the software renderer's cached damage for the whole scene.
+    in property <bool> surface-phase: false;
     in property <string> version;
     in property <[MonitorView]> monitors;
     in property <bool> english;
@@ -377,6 +380,18 @@ export component MainWindow inherits Window {
     callback hide-to-tray();
     callback request-close();
     callback window-command(int);
+
+    // On Windows a hidden native surface can lose its presented pixels while
+    // softbuffer still reports a reused buffer. Replace only the backing item
+    // once per restore, preserving all controls and their model bindings.
+    if root.surface-phase: Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        background: Xar.window;
+    }
+    if !root.surface-phase: Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        background: Xar.window;
+    }
 
     // Slint centers elements with an explicit size unless their position is bound.
     // Header, workspace and footer must have disjoint, anchored geometry.

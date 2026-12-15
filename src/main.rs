@@ -26,7 +26,8 @@ fn main() -> Result<(),Box<dyn std::error::Error>> {
             {
                 use slint::winit_030::winit::window::Icon;
                 let icon=Icon::from_rgba(desktop::icon_rgba(),64,64).ok();
-                attrs.with_window_icon(icon)
+                // The Xar window is opaque; do not request a transparent native surface.
+                attrs.with_window_icon(icon).with_transparent(false)
             }
             #[cfg(not(windows))]
             {attrs}

@@ -313,6 +313,8 @@ impl WallpaperXar{
             if size.width>=680. && size.height>=420.{
                 if let Err(e)=window.try_dispatch_event(slint::platform::WindowEvent::Resized{size}){self.fail(e);}
             }
+            // Request a full damage region, not merely a redraw of changed controls.
+            ui.set_surface_phase(!ui.get_surface_phase());
             self.hidden=false;
         }else{
             window.set_minimized(false);
