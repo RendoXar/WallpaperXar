@@ -95,7 +95,7 @@ cargo build --release
 
 Programmdatei: `target/release/wallpaperxar.exe`. Der [Windows-Workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) führt Tests aus, baut die EXE und erstellt bei Änderungen der Versionsdatei auf Main automatisch einen Release-Entwurf. Manuelle Builds bleiben möglich, die Veröffentlichung erfolgt ausdrücklich.
 
-Entwickelt mit Rust, egui/eframe, windows-rs und tray-icon. Versionshistorie und Downloads unter [Releases](https://github.com/RendoXar/WallpaperXar/releases).
+Entwickelt mit Rust, Slint mit Software-Rendering, windows-rs und tray-icon. Versionshistorie und Downloads unter [Releases](https://github.com/RendoXar/WallpaperXar/releases).
 
 <a name="lizenz"></a>
 

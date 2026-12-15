@@ -1,0 +1,16 @@
+# Slint port — acceptance gate
+
+Approved after the isolated renderer comparison. The production candidate is 0.6.0 on development/slint. No release without explicit approval. The diagnostic branch is historical evidence and is not merged. The Slint dependency is pinned to 1.17.1 with the software renderer only. No allocator replacement, trim calls, GPU renderer or parallel GUI framework.
+
+## Build and static gate
+Use the existing Windows workflow on development/slint with draft_release disabled. All existing tests must pass. The existing Windows workflow checks the enabled dependency graph for old UI and GPU renderers and enforces the old updater's 64 MiB executable limit. Some optional packages may appear in the generated lockfile; only the selected build graph matters. The Windows build and native acceptance are not implied by the source commit.
+
+## Native gate (isolated Windows profile or VM)
+- Stop the original instance first. Preserve a copy of existing settings, use disposable wallpaper files and an isolated user profile for startup/reset/update recovery tests. Never replace the production executable with a candidate before approval.
+- Test both languages, 760x540 and 680x420, Windows DPI, monitor refresh/hotplug, multiple independent assignments, folder selection, exact interval entry (whole, decimal, clock notation), mode changes without altering seconds, enable/shuffle/manual/next, empty/error states, start/stop.
+- Exercise chrome drag, double-click, minimize, maximize/restore, eight resize edges, keyboard focus, centered settings/reset, scrolling and update notification. Standard Slint widgets have not yet been visually accepted; geometry/icons may require refinement.
+- Tray open, click/menu, Start/Stop, close-to-tray, explicit Exit, start hidden, second launch reactivates existing instance. Check idle CPU and private working set/private commit after 30s and repeated open/hide, with active real assignments. Targets <10 MiB private WS in tray, <20 MiB visible, near-zero idle CPU; no artificial trimming. The diagnostic was not a full app.
+- Autostart shortcut ownership and reset boundaries, settings migration from 0.5.6, no original file mutation. Test the existing isolated updater audit including old-helper transition, valid start acknowledgement and failed-start rollback. Preserve original recovery files. 
+- Keep a single Windows process outside temporary updater helper, no install or extra runtime.
+
+Do not claim the gate passes until the owner has checked the actual Windows build.

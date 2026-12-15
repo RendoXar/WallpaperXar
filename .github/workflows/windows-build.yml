@@ -34,6 +34,13 @@ jobs:
           cargo --version
       - name: Resolve dependencies
         run: cargo generate-lockfile
+      - name: Verify software-only dependency graph
+        shell: pwsh
+        run: |
+          $graph = cargo tree --locked -e normal,build --prefix none
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $legacy = $graph | Select-String -Pattern '^(eframe|egui|egui_glow|egui-winit|glow|glutin(-winit)?|femtovg|i-slint-renderer-femtovg|i-slint-renderer-skia|wgpu(-core|-hal)?) v'
+          if ($legacy) { $legacy; throw "Unexpected GPU or legacy UI dependency in active graph" }
       - name: Test core functions
         run: cargo test --locked
       - name: Build Windows executable
@@ -42,6 +49,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist
+          if ((Get-Item target/release/wallpaperxar.exe).Length -gt 64MB) { throw "Executable exceeds previous updater's 64 MiB limit" }
           Copy-Item target/release/wallpaperxar.exe dist/WallpaperXar.exe
           Copy-Item LICENSE,README.md,README.de.md,Cargo.lock dist/
           New-Item -ItemType Directory -Path dist/assets

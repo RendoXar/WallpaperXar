@@ -95,7 +95,7 @@ cargo build --release
 
 Executable: `target/release/wallpaperxar.exe`. The [Windows workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) runs tests, builds the executable and prepares a draft release on version-file changes on main. Manual builds remain available; publication is explicit.
 
-Built with Rust, egui/eframe, windows-rs and tray-icon. Release history and binaries are available under [Releases](https://github.com/RendoXar/WallpaperXar/releases).
+Built with Rust, Slint with software rendering, windows-rs and tray-icon. Release history and binaries are available under [Releases](https://github.com/RendoXar/WallpaperXar/releases).
 
 <a name="license"></a>
 

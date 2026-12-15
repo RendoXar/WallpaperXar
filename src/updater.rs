@@ -1,5 +1,4 @@
 //! Shared Xar update mechanism. Only public, stable releases from the fixed repository.
-use eframe::egui;
 use serde::Deserialize;
 use sha2::{Digest,Sha256};
 use std::{fs,io::{Read,Write},path::{Path,PathBuf},process::Command,sync::{mpsc,Mutex,OnceLock},thread,time::{Duration,Instant}};
@@ -79,67 +78,49 @@ enum State{Idle,Checking,Current,Available(Offer),Downloading,Ready(Package),Err
 pub struct Updater{state:State,receiver:Option<mpsc::Receiver<State>>,started:bool}
 impl Default for Updater{fn default()->Self{Self{state:State::Idle,receiver:None,started:false}}}
 impl Updater{
-    pub fn poll(&mut self,ctx:&egui::Context,automatic:bool){
-        if !self.started{self.started=true;if automatic{self.start_check(ctx);}}
+    pub fn poll(&mut self,automatic:bool){
+        if !self.started{self.started=true;if automatic{self.start_check();}}
         if let Some(rx)=&self.receiver{
             match rx.try_recv(){
                 Ok(state)=>{self.state=state;self.receiver=None;}
                 Err(mpsc::TryRecvError::Disconnected)=>{self.state=State::Error("Update worker stopped".into());self.receiver=None;}
-                Err(mpsc::TryRecvError::Empty)=>{ctx.request_repaint_after(Duration::from_millis(250));}
+                Err(mpsc::TryRecvError::Empty)=>{}
             }
         }
     }
-    fn run(&mut self,ctx:&egui::Context,state:State,task:impl FnOnce()->State+Send+'static){
+    fn run(&mut self,state:State,task:impl FnOnce()->State+Send+'static){
         if self.receiver.is_some(){return;}
         let (tx,rx)=mpsc::channel();
         self.receiver=Some(rx);self.state=state;
-        let ctx=ctx.clone();
-        thread::spawn(move||{let _=tx.send(task());ctx.request_repaint();});
+        thread::spawn(move||{let _=tx.send(task());crate::app::wake();});
     }
-    fn start_check(&mut self,ctx:&egui::Context){
-        self.run(ctx,State::Checking,||match check(){Ok(Some(o))=>State::Available(o),Ok(None)=>State::Current,Err(e)=>State::Error(e.to_string())});
+    pub fn start_check(&mut self){
+        if matches!(self.state,State::Ready(_)){return;}
+        self.run(State::Checking,||match check(){Ok(Some(o))=>State::Available(o),Ok(None)=>State::Current,Err(e)=>State::Error(e.to_string())});
     }
     pub fn available(&self)->bool{matches!(self.state,State::Available(_)|State::Ready(_))}
     pub fn error(&mut self,e:impl ToString){self.state=State::Error(e.to_string());}
-    pub fn ui(&mut self,ui:&mut egui::Ui,en:bool,automatic:&mut bool,can_install:bool)->bool{
-        ui.horizontal(|ui|{
-            ui.label(egui::RichText::new(t(en,"Installierte Version","Installed version")).size(13.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                ui.label(egui::RichText::new(VERSION).font(crate::theme::bold(13.0)));
-            });
-        });
-        crate::theme::preference_toggle(ui,t(en,"Beim Programmstart nach Updates suchen","Check for updates on launch"),automatic);
-        ui.add_space(6.0);
-        let mut download_offer=None;
-        let mut install=false;
-        let mut discard=false;
-        match &self.state{
-            State::Idle=>(),
-            State::Checking=>{ui.spinner();ui.label(t(en,"Suche läuft …","Checking …"));}
-            State::Current=>{ui.label(egui::RichText::new(t(en,"Aktuell","Up to date")).color(crate::theme::SUCCESS));}
-            State::Available(o)=>{
-                ui.label(format!("{} {}",t(en,"Verfügbar:","Available:"),o.tag));
-                if ui.button(t(en,"Update herunterladen","Download update")).clicked(){download_offer=Some(o.clone());}
-            }
-            State::Downloading=>{ui.spinner();ui.label(t(en,"Download und Prüfung …","Downloading and verifying …"));}
-            State::Ready(p)=>{
-                ui.label(egui::RichText::new(format!("{} {}",t(en,"Update geprüft:","Update verified:"),p.offer.tag)).size(13.0).color(crate::theme::SUCCESS));
-                ui.horizontal_wrapped(|ui|{
-                    install=ui.add_enabled(can_install,crate::theme::update_install_button(t(en,"Installieren & neu starten","Install & restart"))).clicked();
-                    discard=ui.add(egui::Button::new(egui::RichText::new(t(en,"Verwerfen","Discard")).color(crate::theme::MUTED)).frame(false))
-                        .on_hover_text(t(en,"Download verwerfen","Discard download")).clicked();
-                });
-            }
-            State::Error(e)=>{ui.label(egui::RichText::new(e).color(crate::theme::ERROR));}
-        }
-        if self.receiver.is_none()&&!matches!(self.state,State::Ready(_)){
-            if ui.button(t(en,"Nach Updates suchen","Check for updates")).clicked(){self.start_check(ui.ctx());}
-        }
-        if let Some(offer)=download_offer{self.run(ui.ctx(),State::Downloading,move||match download(offer){Ok(p)=>State::Ready(p),Err(e)=>State::Error(e.to_string())});}
-        if discard{self.state=State::Idle;install=false;}
-        ui.add(egui::Label::new(egui::RichText::new(t(en,"Nur öffentliche Releases · Installation nach Zustimmung","Published releases only · installation requires approval")).small().color(crate::theme::MUTED)).wrap());
-        install
+    /// Display-only view; update verification and installation remain in this module.
+    pub fn view(&self,en:bool)->(String,bool,bool,bool,bool){
+        let status=match &self.state{
+            State::Idle=>t(en,"Noch nicht geprüft","Not checked yet").to_owned(),
+            State::Checking=>t(en,"Suche läuft …","Checking …").to_owned(),
+            State::Current=>t(en,"Aktuell","Up to date").to_owned(),
+            State::Available(o)=>format!("{} {}",t(en,"Verfügbar:","Available:"),o.tag),
+            State::Downloading=>t(en,"Download und Prüfung …","Downloading and verifying …").to_owned(),
+            State::Ready(p)=>format!("{} {}",t(en,"Update geprüft:","Update verified:"),p.offer.tag),
+            State::Error(e)=>e.clone(),
+        };
+        (status,self.receiver.is_none()&&!matches!(self.state,State::Ready(_)),
+         matches!(self.state,State::Available(_)),matches!(self.state,State::Ready(_)),matches!(self.state,State::Error(_)))
     }
+    pub fn start_download(&mut self){
+        if let State::Available(offer)=&self.state{
+            let offer=offer.clone();
+            self.run(State::Downloading,move||match download(offer){Ok(p)=>State::Ready(p),Err(e)=>State::Error(e.to_string())});
+        }
+    }
+    pub fn discard(&mut self){if matches!(self.state,State::Ready(_)){self.state=State::Idle;}}
     pub fn install(&mut self,en:bool)->Result<()>{
         let State::Ready(p)=&self.state else{return Err("No verified update".into());};
         stage(p,en)?;

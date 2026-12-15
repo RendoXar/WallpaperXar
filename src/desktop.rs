@@ -1,30 +1,60 @@
 //! Native Windows tray, single-instance guard and explicit startup shortcut.
 use std::{path::{Path,PathBuf},os::windows::ffi::{OsStrExt,OsStringExt},sync::mpsc};
-use eframe::egui;
-use raw_window_handle::{HasWindowHandle,RawWindowHandle};
 use tray_icon::{Icon,MouseButton,MouseButtonState,TrayIcon,TrayIconBuilder,TrayIconEvent,menu::{Menu,MenuEvent,MenuItem}};
 use windows::{core::{w,Interface,PCWSTR},Win32::{
-    Foundation::{CloseHandle,GetLastError,ERROR_ALREADY_EXISTS,HANDLE,HWND},
-    System::{Com::{CoCreateInstance,CoInitializeEx,CoTaskMemFree,CoUninitialize,IPersistFile,CLSCTX_ALL,COINIT_APARTMENTTHREADED,STGM_READ},Threading::CreateMutexW},
+    Foundation::{CloseHandle,GetLastError,ERROR_ALREADY_EXISTS,HANDLE,WAIT_OBJECT_0},
+    System::{Com::{CoCreateInstance,CoInitializeEx,CoTaskMemFree,CoUninitialize,IPersistFile,CLSCTX_ALL,COINIT_APARTMENTTHREADED,STGM_READ},Threading::{CreateMutexW,CreateEventW,OpenEventW,SetEvent,WaitForMultipleObjects,EVENT_MODIFY_STATE,INFINITE}},
     UI::{Shell::{SHGetKnownFolderPath,FOLDERID_Startup,KNOWN_FOLDER_FLAG,IShellLinkW,ShellLink},WindowsAndMessaging::{FindWindowW,ShowWindow,SetForegroundWindow,MessageBoxW,MB_OK,MB_ICONERROR,SW_RESTORE}},
 }};
-pub struct Instance(HANDLE);
+pub struct Instance{
+    mutex:HANDLE,
+    open:HANDLE,
+    stop:HANDLE,
+    waiter:Option<std::thread::JoinHandle<()>>,
+}
 impl Instance{
     pub fn acquire()->Result<Option<Self>,String>{
         unsafe{
             let handle=CreateMutexW(None,false,w!("Local\\RendoXar.WallpaperXar")).map_err(|e|e.to_string())?;
             if GetLastError()==ERROR_ALREADY_EXISTS{
                 let _=CloseHandle(handle);
-                if let Ok(hwnd)=FindWindowW(None,w!("WallpaperXar")){
-                    let _=ShowWindow(hwnd,SW_RESTORE);
-                    let _=SetForegroundWindow(hwnd);
+                // New instances notify the existing Slint event loop. Fall back to the
+                // previous native window activation when 0.5.x owns the mutex.
+                if let Ok(event)=OpenEventW(EVENT_MODIFY_STATE,false,w!("Local\\RendoXar.WallpaperXar.Open")){
+                    let _=SetEvent(event);let _=CloseHandle(event);
+                }else if let Ok(hwnd)=FindWindowW(None,w!("WallpaperXar")){
+                    let _=ShowWindow(hwnd,SW_RESTORE);let _=SetForegroundWindow(hwnd);
                 }
-                Ok(None)
-            }else{Ok(Some(Self(handle)))}
+                return Ok(None);
+            }
+            let open=match CreateEventW(None,false,false,w!("Local\\RendoXar.WallpaperXar.Open")){
+                Ok(h)=>h,Err(e)=>{let _=CloseHandle(handle);return Err(e.to_string());}
+            };
+            let stop=match CreateEventW(None,true,false,PCWSTR::null()){
+                Ok(h)=>h,Err(e)=>{let _=CloseHandle(open);let _=CloseHandle(handle);return Err(e.to_string());}
+            };
+            Ok(Some(Self{mutex:handle,open,stop,waiter:None}))
         }
     }
+    pub fn listen(&mut self)->Result<(),std::io::Error>{
+        // Handles are owned by Instance until the thread has joined.
+        let (stop,open)=(self.stop.0 as usize,self.open.0 as usize);
+        self.waiter=Some(std::thread::Builder::new().name("single-instance".into()).spawn(move||{
+            let handles=[HANDLE(stop as *mut std::ffi::c_void),HANDLE(open as *mut std::ffi::c_void)];
+            loop{
+                let result=unsafe{WaitForMultipleObjects(&handles,false,INFINITE)};
+                if result.0!=WAIT_OBJECT_0.0+1{break;}
+                crate::app::wake_open();
+            }
+        })?);
+        Ok(())
+    }
 }
-impl Drop for Instance{fn drop(&mut self){unsafe{let _=CloseHandle(self.0);}}}
+impl Drop for Instance{fn drop(&mut self){
+    unsafe{let _=SetEvent(self.stop);}
+    if let Some(waiter)=self.waiter.take(){let _=waiter.join();}
+    unsafe{let _=CloseHandle(self.stop);let _=CloseHandle(self.open);let _=CloseHandle(self.mutex);}
+}}
 pub fn show_error(message:&str){
     let text:Vec<u16>=message.encode_utf16().chain([0]).collect();
     unsafe{let _=MessageBoxW(None,PCWSTR(text.as_ptr()),w!("WallpaperXar"),MB_OK|MB_ICONERROR);}
@@ -102,28 +132,17 @@ pub struct Tray{
     exit:MenuItem,
 }
 impl Tray{
-    pub fn new(cc:&eframe::CreationContext<'_>,english:bool,slideshow:mpsc::Sender<crate::slideshow::Command>)->Result<Self,String>{
+    pub fn new(english:bool,slideshow:mpsc::Sender<crate::slideshow::Command>)->Result<Self,String>{
         let menu=Menu::new();
         let open=MenuItem::new("Open",true,None);
         let start=MenuItem::new("Start",true,None);
         let stop=MenuItem::new("Stop",true,None);
         let exit=MenuItem::new("Exit",true,None);
         menu.append_items(&[&open,&start,&stop,&exit]).map_err(|e|e.to_string())?;
-        let image=crate::theme::window_icon();
-        let icon=Icon::from_rgba(image.rgba,image.width,image.height).map_err(|e|e.to_string())?;
+        let icon=Icon::from_rgba(icon_rgba(),64,64).map_err(|e|e.to_string())?;
         let tray=TrayIconBuilder::new().with_menu(Box::new(menu)).with_icon(icon)
             .with_tooltip("WallpaperXar").with_menu_on_left_click(false).build().map_err(|e|e.to_string())?;
         let (sender,receiver)=mpsc::channel();
-        let hwnd=match cc.window_handle().map_err(|e|e.to_string())?.as_raw(){
-            RawWindowHandle::Win32(handle)=>handle.hwnd.get(),
-            _=>return Err("Windows window handle unavailable".into()),
-        };
-        let open_window=move || unsafe{
-            let hwnd=HWND(hwnd as *mut std::ffi::c_void);
-            let _=ShowWindow(hwnd,SW_RESTORE);
-            let _=SetForegroundWindow(hwnd);
-        };
-        let ctx=cc.egui_ctx.clone();
         let ids=[open.id().clone(),start.id().clone(),stop.id().clone(),exit.id().clone()];
         let tx=sender.clone();
         MenuEvent::set_event_handler(Some(move |event:MenuEvent|{
@@ -134,17 +153,13 @@ impl Tray{
                 let _=slideshow.send(SlideCommand::Run(false));
                 Command::Exit
             }else{return};
-            // Re-show the native window for the UI's open/exit handling.
-            open_window();
             let _=tx.send(command);
-            ctx.request_repaint();
+            crate::app::wake();
         }));
-        let ctx=cc.egui_ctx.clone();
         TrayIconEvent::set_event_handler(Some(move |event:TrayIconEvent|{
             if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){
-                open_window();
                 let _=sender.send(Command::Open);
-                ctx.request_repaint();
+                crate::app::wake();
             }
         }));
         let value=Self{_icon:tray,receiver,open,start,stop,exit};
@@ -158,6 +173,44 @@ impl Tray{
         self.stop.set_text(if en{"Stop slideshow"}else{"Diashow stoppen"});
         self.exit.set_text(if en{"Exit"}else{"Beenden"});
     }
-    pub fn show(ctx:&egui::Context){ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));ctx.send_viewport_cmd(egui::ViewportCommand::Focus);}
-    pub fn hide(ctx:&egui::Context){ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));}
 }
+impl Drop for Tray{fn drop(&mut self){
+    MenuEvent::set_event_handler(None::<fn(MenuEvent)>);
+    TrayIconEvent::set_event_handler(None::<fn(TrayIconEvent)>);
+}}
+
+const LEFT: [[f32; 2]; 6] = [[0.08,0.12],[0.31,0.12],[0.61,0.5],[0.31,0.88],[0.08,0.88],[0.38,0.5]];
+const RIGHT: [[f32; 2]; 6] = [[0.92,0.12],[0.69,0.12],[0.39,0.5],[0.69,0.88],[0.92,0.88],[0.62,0.5]];
+
+fn inside(poly: &[[f32; 2]], x: f32, y: f32) -> bool {
+    let mut result = false;
+    let mut j = poly.len()-1;
+    for i in 0..poly.len() {
+        let [xi, yi] = poly[i];
+        let [xj, yj] = poly[j];
+        if (yi > y) != (yj > y) && x < (xj-xi)*(y-yi)/(yj-yi)+xi {
+            result = !result;
+        }
+        j = i;
+    }
+    result
+}
+
+pub fn icon_rgba() -> Vec<u8> {
+    const SIDE: usize = 64;
+    let mut rgba = Vec::with_capacity(SIDE * SIDE * 4);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let px = (x as f32 + 0.5) / SIDE as f32;
+            let py = (y as f32 + 0.5) / SIDE as f32;
+            let pixel = if inside(&RIGHT,px,py) {
+                if py < 0.5 { [212,248,255,255] } else { [30,207,238,255] }
+            } else if inside(&LEFT,px,py) {
+                if py < 0.5 { [170,182,191,255] } else { [85,100,111,255] }
+            } else { [17,23,28,255] };
+            rgba.extend_from_slice(&pixel);
+        }
+    }
+    rgba
+}
+

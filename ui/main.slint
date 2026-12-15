@@ -1,0 +1,392 @@
+import { Button, CheckBox, ComboBox, ScrollView, Switch } from "std-widgets.slint";
+
+export struct MonitorView {
+    id: string, title: string, resolution: string, folder: string, has-folder: bool,
+    enabled: bool, shuffle: bool, interval: string, mode: int, status: string, empty: bool, error: string,
+}
+
+global Xar {
+    out property <color> window: #11171c;
+    out property <color> panel: #13181d;
+    out property <color> field: #0a0f13;
+    out property <color> border: #313b43;
+    out property <color> text: #e5eaed;
+    out property <color> title: #f5f8fa;
+    out property <color> cyan: #1ecfee;
+    out property <color> muted: #9aa8b2;
+    out property <color> success: #6bdd82;
+    out property <color> error: #e17d7d;
+}
+
+component Label inherits Text {
+    color: Xar.text; font-size: 13px; vertical-alignment: center;
+}
+component Muted inherits Label { color: Xar.muted; font-size: 12px; }
+component Heading inherits Label { font-size: 19px; font-weight: 700; color: Xar.title; }
+component Action inherits Button {
+    min-height: 28px;
+}
+// Standard widgets mutate their own in-out properties on user input. Restore
+// authoritative model values on callbacks and subsequent external changes.
+component BoundCheck inherits CheckBox {
+    in property <bool> value;
+    callback edited(bool);
+    checked: root.value;
+    changed value => {root.checked=root.value;}
+    toggled => {root.edited(root.checked);root.checked=root.value;}
+}
+component BoundSwitch inherits Switch {
+    in property <bool> value;
+    callback edited(bool);
+    checked: root.value;
+    changed value => {root.checked=root.value;}
+    toggled => {root.edited(root.checked);root.checked=root.value;}
+}
+component BoundChoice inherits ComboBox {
+    in property <int> selection;
+    callback edited(int);
+    current-index: root.selection;
+    changed selection => {root.current-index=root.selection;}
+    selected => {root.edited(root.current-index);root.current-index=root.selection;}
+}
+
+component IntervalEntry inherits Rectangle {
+    in property <string> value;
+    in property <bool> enabled;
+    callback commit(string);
+    min-width: 76px; max-width: 94px; height: 28px;
+    background: Xar.field; border-width: 1px; border-radius: 4px;
+    border-color: input.has-focus ? Xar.cyan : Xar.border;
+    public function commit-edit() {
+        if input.text != root.value {root.commit(input.text);input.text=root.value;}
+    }
+    changed value => {input.text=root.value;}
+    input := TextInput {
+        x:6px; width:parent.width-12px; height:parent.height;
+        single-line:true; enabled:root.enabled;
+        font-size:13px; color:root.enabled ? Xar.text : Xar.muted;
+        selection-background-color:#14343e;
+        text:root.value;
+        vertical-alignment:center;
+        accepted=>{root.commit-edit();}
+        changed has-focus=>{if !self.has-focus {root.commit-edit();}}
+    }
+}
+
+component Pref inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback changed(bool);
+    spacing: 8px; min-height: 30px;
+    Label { text: root.label; horizontal-stretch: 1; }
+    BoundSwitch { value: root.checked; enabled: root.enabled; edited(v) => {root.changed(v);} }
+}
+
+component MonitorRow inherits Rectangle {
+    in property <MonitorView> monitor;
+    in property <bool> english;
+    in property <bool> interactive: true;
+    callback enabled-change(string,bool);
+    callback shuffle-change(string,bool);
+    callback folder-change(string);
+    callback mode-change(string,int);
+    callback interval-change(string,string);
+    callback next-image(string);
+    height: 131px + (monitor.empty ? 20px : 0px) + (monitor.error != "" ? 28px : 0px);
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            height: 26px; spacing: 8px;
+            Rectangle {
+                width: 18px; height: 18px;
+                Rectangle { x: 1px; y: 1px; width: 16px; height: 11px; border-width: 1px; border-color: Xar.title; border-radius: 2px; }
+                Rectangle { x: 8px; y: 12px; width: 2px; height: 4px; background: Xar.title; }
+                Rectangle { x: 5px; y: 16px; width: 8px; height: 1px; background: Xar.title; }
+            }
+            Label { text: root.monitor.title; font-size: 14px; font-weight: 700; color: Xar.title; }
+            Muted { text: root.monitor.resolution; horizontal-stretch: 1; }
+            BoundCheck {
+                text: root.english ? "Enabled" : "Aktiv";
+                enabled:root.interactive; value:root.monitor.enabled;
+                edited(v) => {entry.commit-edit();root.enabled-change(root.monitor.id,v);}
+            }
+        }
+        HorizontalLayout {
+            height: 30px; spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1; background: Xar.field; border-width: 1px; border-color: Xar.border; border-radius: 4px;
+                Label { x: 10px; width: parent.width - 20px; height: parent.height;
+                    text: root.monitor.folder; overflow: elide; color: root.monitor.enabled ? Xar.text : Xar.muted;
+                }
+            }
+            Action { text: root.english ? "Folder…" : "Ordner…"; enabled: root.interactive && root.monitor.enabled;
+                clicked => {root.folder-change(root.monitor.id);}
+            }
+        }
+        HorizontalLayout {
+            height: 32px; spacing: 8px;
+            Muted { text: root.english ? "Interval" : "Intervall"; }
+            entry := IntervalEntry {
+                visible:root.monitor.mode!=3;
+                enabled:root.interactive && root.monitor.enabled && root.monitor.mode!=3;
+                value:root.monitor.interval;
+                commit(v)=>{root.interval-change(root.monitor.id,v);}
+            }
+            BoundChoice {
+                model: root.english ? ["Seconds","Minutes","Hours","Manual"] : ["Sekunden","Minuten","Stunden","Manuell"];
+                selection: root.monitor.mode; enabled: root.interactive && root.monitor.enabled;
+                horizontal-stretch: 0;
+                edited(index) => {entry.commit-edit();root.mode-change(root.monitor.id,index);}
+            }
+            Rectangle { horizontal-stretch: 1; }
+            BoundCheck {
+                text: root.english ? "Shuffle" : "Zufällig";
+                enabled: root.interactive && root.monitor.enabled; value: root.monitor.shuffle;
+                edited(v) => {entry.commit-edit();root.shuffle-change(root.monitor.id,v);}
+            }
+            Action {
+                text: root.english ? "Next" : "Weiter";
+                enabled: root.interactive && root.monitor.enabled && root.monitor.has-folder;
+                clicked => {root.next-image(root.monitor.id);}
+            }
+        }
+        Muted { text: root.monitor.status; height: 18px; overflow: elide; }
+        if root.monitor.empty: Muted { text: root.english ? "No images – display remains unchanged" : "Keine Bilder – Monitor bleibt unverändert"; height: 20px; }
+        if root.monitor.error != "": Label { text: root.monitor.error; color: Xar.error; height: 28px; wrap: word-wrap; overflow: elide; }
+    }
+}
+
+component ResizeZone inherits TouchArea {
+    in property <int> direction;
+    callback resize(int);
+    pointer-event(event) => {if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {root.resize(root.direction);}}
+}
+
+export component MainWindow inherits Window {
+    title: "WallpaperXar";
+    preferred-width: 760px; preferred-height: 540px;
+    min-width: 680px; min-height: 420px;
+    no-frame: true; background: Xar.window;
+    default-font-family: "Segoe UI"; default-font-size: 14px;
+    in property <string> version;
+    in property <[MonitorView]> monitors;
+    in property <bool> english;
+    in property <bool> running;
+    in property <string> status;
+    in property <bool> status-error;
+    in property <string> monitor-error;
+    in property <bool> start-slideshow;
+    in property <bool> autostart;
+    in property <bool> startup-available;
+    in property <bool> tray-available;
+    in property <bool> start-hidden;
+    in property <bool> close-to-tray;
+    in property <bool> auto-update;
+    in property <string> update-status;
+    in property <bool> update-error;
+    in property <bool> can-check;
+    in property <bool> can-download;
+    in property <bool> can-install;
+    in property <bool> update-available;
+    in property <string> save-status;
+    in-out property <bool> settings-open: false;
+    in-out property <bool> reset-open: false;
+    property <int> settings-tab: 0;
+
+    callback monitor-enabled(string,bool);
+    callback monitor-shuffle(string,bool);
+    callback monitor-folder(string);
+    callback monitor-mode(string,int);
+    callback monitor-interval(string,string);
+    callback monitor-next(string);
+    callback refresh-displays();
+    callback playback-changed(bool);
+    callback preference-changed(int,bool);
+    callback update-action(int);
+    callback reset-confirmed();
+    callback hide-to-tray();
+    callback request-close();
+    callback window-command(int);
+
+    Rectangle {
+        height: 44px; width: parent.width;
+        Image { x: 14px; y: 8px; width: 28px; height: 28px; source: @image-url("../assets/xar-mark.svg"); }
+        HorizontalLayout {
+            x: 50px; y: 0px; height: 44px; width: parent.width - 180px; spacing: 0px;
+            Label { text: "Wallpaper"; font-size: 22px; font-weight: 700; color: Xar.title; }
+            Label { text: "Xar"; font-size: 22px; font-weight: 700; color: Xar.cyan; }
+            Muted { text: "   " + root.version; font-size: 11px; horizontal-stretch: 1; }
+        }
+        TouchArea {
+            width: parent.width - 112px; height: parent.height;
+            property <bool> drag-started: false;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {self.drag-started=false;}
+            }
+            moved => {
+                if self.pressed && !self.drag-started &&
+                   (self.mouse-x - self.pressed-x > 3px || self.pressed-x - self.mouse-x > 3px ||
+                    self.mouse-y - self.pressed-y > 3px || self.pressed-y - self.mouse-y > 3px) {
+                    self.drag-started=true;root.window-command(3);
+                }
+            }
+            double-clicked => {root.window-command(1);}
+        }
+        HorizontalLayout {
+            x: parent.width - 108px; y: 9px; width: 102px; height: 26px; spacing: 2px;
+            Action { text: "−"; min-width: 32px; clicked => {root.window-command(0);} }
+            Action { text: "□"; min-width: 32px; clicked => {root.window-command(1);} }
+            Action { text: "×"; min-width: 32px; clicked => {root.request-close();} }
+        }
+    }
+
+    Rectangle {
+        x: 12px; y: 50px; width: parent.width - 24px; height: 32px;
+        HorizontalLayout {
+            Heading { text: root.english ? "Displays" : "Monitore"; horizontal-stretch: 1; }
+            Action { text: "↻"; enabled:!root.settings-open&&!root.reset-open; clicked => {root.refresh-displays();} }
+        }
+    }
+    ScrollView {
+        x: 12px; y: 88px; width: parent.width - 24px; height: max(0px, parent.height - 88px - footer.height - 6px);
+        VerticalLayout {
+            spacing: 12px;
+            for item in root.monitors: MonitorRow {
+                monitor: item; english: root.english; interactive:!root.settings-open&&!root.reset-open;
+                enabled-change(id,value) => {root.monitor-enabled(id,value);}
+                shuffle-change(id,value) => {root.monitor-shuffle(id,value);}
+                folder-change(id) => {root.monitor-folder(id);}
+                mode-change(id,index) => {root.monitor-mode(id,index);}
+                interval-change(id,value) => {root.monitor-interval(id,value);}
+                next-image(id) => {root.monitor-next(id);}
+            }
+            if root.monitors.length == 0: Label {text: root.english ? "No active displays detected." : "Keine aktiven Monitore erkannt.";}
+            if root.monitor-error != "": Label {text:root.monitor-error;color:Xar.error;wrap:word-wrap;}
+        }
+    }
+
+    footer := Rectangle {
+        x: 12px; width: parent.width - 24px; height: root.status == "" ? 42px : 66px; y: parent.height - self.height;
+        VerticalLayout {
+            spacing: 4px; padding-bottom: 6px;
+            if root.status != "": Label {text:root.status;color:root.status-error ? Xar.error : Xar.text;overflow:elide;height:20px;}
+            HorizontalLayout {
+                height:32px; spacing:8px;
+                Label {text:"/";color:Xar.cyan;font-size:16px;font-weight:700;}
+                Label {text:"by RendoXar";font-size:12px;font-weight:700;}
+                Action {
+                    text: root.update-available ? (root.english ? "Update available" : "Update verfügbar") : "⚙";
+                    enabled:!root.settings-open&&!root.reset-open;
+                    clicked => {root.settings-open=true;}
+                }
+                Rectangle {horizontal-stretch:1;}
+                Label {text:root.running ? (root.english ? "Slideshow running" : "Diashow aktiv") : (root.english ? "Slideshow stopped" : "Diashow gestoppt");color:root.running ? Xar.success : Xar.muted;}
+                BoundSwitch {value:root.running;enabled:!root.settings-open&&!root.reset-open;edited(v)=>{root.playback-changed(v);}}
+            }
+        }
+    }
+
+    if root.settings-open: Rectangle {
+        background: #00000066;
+        TouchArea { }
+        Rectangle {
+            width: min(540px,root.width - 32px); height: min(360px,root.height - 32px);
+            x: (parent.width-self.width)/2; y:(parent.height-self.height)/2;
+            background:Xar.panel;border-width:1px;border-color:Xar.border;border-radius:6px;
+            VerticalLayout {
+                padding:12px; spacing:6px;
+                HorizontalLayout {
+                    height:30px;
+                    Heading {text:root.english ? "Settings" : "Einstellungen";horizontal-stretch:1;}
+                    Action {text:"×";clicked=>{root.settings-open=false;}}
+                }
+                HorizontalLayout {
+                    height:30px;spacing:6px;
+                    for tab[i] in [root.english ? "General" : "Allgemein","Updates",root.english ? "Maintenance" : "Wartung"]: Action {
+                        text:tab;primary:root.settings-tab==i;
+                        clicked=>{root.settings-tab=i;}
+                    }
+                }
+                ScrollView {
+                    vertical-stretch:1;
+                    VerticalLayout {
+                        spacing:8px;
+                        if root.settings-tab==0: VerticalLayout {
+                            spacing:6px;
+                            HorizontalLayout {
+                                height:32px;
+                                Label {text:root.english ? "Language" : "Sprache";horizontal-stretch:1;}
+                                BoundChoice {
+                                    model:["Deutsch","English"];selection:root.english ? 1 : 0;
+                                    horizontal-stretch:0;
+                                    edited(index)=>{root.preference-changed(0,index==1);}
+                                }
+                            }
+                            Muted {text:root.english ? "Program behavior" : "Programmverhalten";}
+                            Pref {label:root.english ? "Start slideshow on launch" : "Diashow beim Programmstart";checked:root.start-slideshow;changed(v)=>{root.preference-changed(1,v);}}
+                            Pref {label:root.english ? "Start with Windows" : "Mit Windows starten";checked:root.autostart;enabled:root.startup-available;changed(v)=>{root.preference-changed(2,v);}}
+                            Pref {label:root.english ? "Start in tray" : "Im Tray starten";checked:root.start-hidden;enabled:root.tray-available;changed(v)=>{root.preference-changed(3,v);}}
+                            Pref {label:root.english ? "Close to tray" : "Beim Schließen in den Tray";checked:root.close-to-tray;enabled:root.tray-available;changed(v)=>{root.preference-changed(4,v);}}
+                            Action {text:root.english ? "Hide to tray" : "In den Tray";enabled:root.tray-available;clicked=>{root.hide-to-tray();}}
+                        }
+                        if root.settings-tab==1: VerticalLayout {
+                            spacing:8px;
+                            HorizontalLayout {
+                                Label {text:root.english ? "Installed version" : "Installierte Version";horizontal-stretch:1;}
+                                Label {text:root.version;font-weight:700;}
+                            }
+                            Pref {label:root.english ? "Check for updates on launch" : "Beim Programmstart nach Updates suchen";checked:root.auto-update;changed(v)=>{root.preference-changed(5,v);}}
+                            Label {text:root.update-status;color:root.update-error ? Xar.error : (root.can-install ? Xar.success : Xar.text);wrap:word-wrap;}
+                            if root.can-download: Action {text:root.english ? "Download update" : "Update herunterladen";clicked=>{root.update-action(1);}}
+                            if root.can-install: HorizontalLayout {
+                                spacing:6px;
+                                Action {text:root.english ? "Install & restart" : "Installieren & neu starten";primary:true;clicked=>{root.update-action(3);}}
+                                Action {text:root.english ? "Discard" : "Verwerfen";clicked=>{root.update-action(2);}}
+                            }
+                            if root.can-check: Action {text:root.english ? "Check for updates" : "Nach Updates suchen";clicked=>{root.update-action(0);}}
+                            Muted {text:root.english ? "Published releases only · installation requires approval" : "Nur öffentliche Releases · Installation nach Zustimmung";wrap:word-wrap;}
+                        }
+                        if root.settings-tab==2: VerticalLayout {
+                            spacing:8px;
+                            Label {text:root.english ? "Reset program settings" : "Programmeinstellungen zurücksetzen";font-weight:700;}
+                            Muted {text:root.english ? "Removes local WallpaperXar settings and its own startup shortcut. Your images remain unchanged." : "Entfernt die lokalen WallpaperXar-Einstellungen und die eigene Autostartverknüpfung. Deine Bilder bleiben unverändert.";wrap:word-wrap;}
+                            Action {text:root.english ? "Reset settings" : "Zurücksetzen";clicked=>{root.settings-open=false;root.reset-open=true;}}
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    height:26px;
+                    Label {text:"/";color:Xar.cyan;font-weight:700;}
+                    Label {text:"by RendoXar";font-weight:700;font-size:11px;}
+                    Muted {text:root.save-status;horizontal-stretch:1;horizontal-alignment:right;overflow:elide;}
+                }
+            }
+        }
+    }
+    if root.reset-open: Rectangle {
+        background:#00000066;
+        TouchArea { }
+        Rectangle {
+            width:min(440px,root.width-32px);height:172px;x:(parent.width-self.width)/2;y:(parent.height-self.height)/2;
+            background:Xar.panel;border-width:1px;border-color:Xar.border;border-radius:6px;
+            VerticalLayout {
+                padding:12px;spacing:10px;
+                Heading {text:root.english ? "Remove settings?" : "Einstellungen löschen?";}
+                Label {text:root.english ? "Only WallpaperXar settings and its startup shortcut are removed. Images are not touched." : "Nur WallpaperXar-Einstellungen und der eigene Autostart werden entfernt. Bilder bleiben unverändert.";wrap:word-wrap;vertical-stretch:1;}
+                HorizontalLayout {
+                    Action {text:root.english ? "Remove" : "Löschen";clicked=>{root.reset-confirmed();}}
+                    Action {text:root.english ? "Cancel" : "Abbrechen";clicked=>{root.reset-open=false;}}
+                }
+            }
+        }
+    }
+    ResizeZone {x:12px;y:0px;width:root.width-24px;height:5px;direction:4;mouse-cursor:n-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:12px;y:root.height-5px;width:root.width-24px;height:5px;direction:5;mouse-cursor:s-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:0px;y:12px;width:5px;height:root.height-24px;direction:6;mouse-cursor:w-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:root.width-5px;y:12px;width:5px;height:root.height-24px;direction:7;mouse-cursor:e-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:0px;y:0px;width:12px;height:12px;direction:8;mouse-cursor:nw-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:root.width-12px;y:0px;width:12px;height:12px;direction:9;mouse-cursor:ne-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:0px;y:root.height-12px;width:12px;height:12px;direction:10;mouse-cursor:sw-resize;resize(d)=>{root.window-command(d);}}
+    ResizeZone {x:root.width-12px;y:root.height-12px;width:12px;height:12px;direction:11;mouse-cursor:se-resize;resize(d)=>{root.window-command(d);}}
+}

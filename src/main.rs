@@ -2,32 +2,42 @@
 
 mod app;
 mod updater;
-mod chrome;
 mod settings;
 mod slideshow;
-mod theme;
 mod wallpaper;
 #[cfg(windows)]
 mod desktop;
 
-fn main() -> eframe::Result<()> {
+use slint::ComponentHandle;
+slint::include_modules!();
+
+fn main() -> Result<(),Box<dyn std::error::Error>> {
     if updater::helper_mode(){return Ok(());}
     #[cfg(windows)]
-    let _instance=match desktop::Instance::acquire(){
+    let mut instance=match desktop::Instance::acquire(){
         Ok(Some(guard))=>guard,
         Ok(None)=>return Ok(()),
         Err(e)=>{desktop::show_error(&e);return Ok(());}
     };
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_decorations(false)
-            .with_icon(theme::window_icon())
-            .with_inner_size(theme::WINDOW_SIZE)
-            .with_min_inner_size(theme::MIN_WINDOW_SIZE),
-        ..Default::default()
-    };
-    eframe::run_native("WallpaperXar", options, Box::new(|cc| {
-        theme::apply(&cc.egui_ctx);
-        Ok(Box::new(app::WallpaperXar::new(cc)))
-    }))
+    slint::BackendSelector::new().backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(|attrs|{
+            #[cfg(windows)]
+            {
+                use slint::winit_030::winit::window::Icon;
+                let icon=Icon::from_rgba(desktop::icon_rgba(),64,64).ok();
+                attrs.with_window_icon(icon)
+            }
+            #[cfg(not(windows))]
+            {attrs}
+        }).select()?;
+    let ui=MainWindow::new()?;
+    let controller=app::WallpaperXar::attach(&ui);
+    #[cfg(windows)]
+    instance.listen()?;
+    ui.show()?;
+    let result=slint::run_event_loop_until_quit();
+    controller.borrow_mut().shutdown();
+    result?;
+    Ok(())
 }
