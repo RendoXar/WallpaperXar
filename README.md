@@ -2,7 +2,7 @@
 
 <img src="assets/readme-banner.svg" alt="WallpaperXar — by RendoXar" width="100%">
 
-**Independent wallpaper slideshows for every monitor.**
+**Independent wallpaper slideshows for every monitor — lightweight, local and portable.**
 
 **Available** · Windows x64 · Rust · GPL-3.0-only
 
@@ -18,9 +18,17 @@
 
 ## 01 / Overview
 
-WallpaperXar is a portable Windows utility for managing desktop wallpaper slideshows across multiple monitors. Assign a different image folder and interval to each display, then let the slideshow continue in the notification area.
+WallpaperXar is a lightweight, portable Windows utility for independent desktop wallpaper slideshows. Give each monitor its own image folder, interval and playback mode. Let the slideshow run in the notification area without keeping the main window open.
 
-The interface follows XAR DESIGN MASTER 1.0 with a compact header and direct multi-monitor workspace. Fractional minute/hour intervals use exact M:SS or H:MM:SS notation; whole units and decimal input remain supported.
+The compact multi-monitor workspace follows XAR DESIGN MASTER 1.0. Fractional minute/hour intervals use exact M:SS or H:MM:SS notation; whole units and decimal input remain supported.
+
+### Lightweight by design
+
+- **Low idle memory:** Slint software rendering and event-driven UI updates avoid the previous GPU renderer. In the owner's Windows tests, observed idle Task Manager memory fell from approximately 53–55 MB with the former egui/OpenGL implementation to about 5 MB. These are observed values, not guaranteed RAM usage or a controlled cross-machine benchmark; the displayed metric is not private commit or total process memory.
+- **Isolated folder selection:** the native folder picker runs temporarily in the same executable as a separate process. If the picker fails, the main application remains usable and existing folder assignments are preserved. Opening the picker temporarily increases memory use.
+- **No extra resident service:** no mandatory runtime, GPU renderer or artificial working-set trimming. Playback continues within WallpaperXar itself.
+
+Version **0.6.0 — SOFTWARE RENDERING** is published. See [release notes](RELEASE-NOTES.md) and [technical measurement and acceptance evidence](docs/ISOLATED-FOLDER-DIALOG.md) for details.
 
 <a name="features"></a>
 
@@ -34,6 +42,8 @@ The interface follows XAR DESIGN MASTER 1.0 with a compact header and direct mul
 | 🎛️ **Controls** | Start, stop and next image; tray menu and optional hidden launch |
 | 🚀 **Startup** | Optional startup with Windows and automatic slideshow on launch |
 | ⚙️ **Preferences** | Local settings, English and German interface, explicit reset |
+| ⚡ **Resource efficiency** | Software-rendered, event-driven UI; temporary isolated native folder picker |
+| 🔄 **Integrated updater** | Optional checks, verified downloads, explicit installation and recovery on failed startup |
 
 The slideshow runs independently of the visible window. WallpaperXar passes images directly to the Windows wallpaper interface and retains the existing Windows wallpaper positioning. Native WebP playback was verified on the initial Windows 11 test system; systems without native WebP wallpaper support may require PNG or JPEG.
 
@@ -70,13 +80,15 @@ Windows startup is opt-in. WallpaperXar creates a shortcut in the current user's
 
 ## 05 / Updates
 
-Open the **Settings gear** in the footer. General contains language, startup and tray behavior; Updates contains optional update checks; Maintenance contains the confirmed reset. Changes are saved automatically. Check for published releases, download and verify the replacement executable, then explicitly choose installation. WallpaperXar fully exits for the replacement, preserving monitor settings and the startup shortcut. The independent slideshow resumes according to the saved launch options. Use the standard executable filename in a writable program directory. A temporary helper retains a recovery copy until startup is confirmed. For updates initiated by this version, launch failure, early process exit or a missing startup confirmation after 40 seconds triggers automatic restoration. Only the launched replacement process is terminated if needed; the recovery copy is kept until the restored application confirms startup. If restoration cannot be confirmed, retain the recovery directory for manual recovery. Known staging files are cleaned after confirmed success or rollback; interrupted cleanup may leave files. The first update from an older version still uses that version's helper. Unsigned releases are verified by HTTPS and SHA-256, not by publisher signature.
+Open the **Settings gear** in the footer. General contains language, startup and tray behavior; Updates contains optional update checks; Maintenance contains the confirmed reset. Changes are saved automatically when settings are valid. Check for published releases, download and verify the replacement executable, then explicitly choose installation. Version 0.6.0 additionally verifies the update file immediately before replacement. WallpaperXar fully exits for the replacement, preserving monitor settings and the startup shortcut. The independent slideshow resumes according to the saved launch options. Use the standard executable filename in a writable program directory. A temporary helper retains a recovery copy until startup is confirmed. For updates initiated by this version, launch failure, early process exit or a missing startup confirmation after 40 seconds triggers automatic restoration. Only the launched replacement process is terminated if needed; the recovery copy is kept until the restored application confirms startup. If restoration cannot be confirmed, retain the recovery directory for manual recovery. Known staging files are cleaned after confirmed success or rollback; interrupted cleanup may leave files. The first update from an older version (including 0.5.6) still uses that version's helper. Unsigned releases are verified by HTTPS and SHA-256, not by publisher signature.
 
 <a name="local-data-and-privacy"></a>
 
 ## 06 / Local data and privacy
 
 Settings are stored in `%APPDATA%\RendoXar\WallpaperXar\settings.json`. Playback state is held in memory. WallpaperXar does not intentionally modify source images or create a persistent wallpaper cache. Windows itself may maintain its own wallpaper files.
+
+If existing settings cannot be read, WallpaperXar protects them from being overwritten, shows a warning and blocks preference changes and update installation until an explicit reset or a restart after repair.
 
 No accounts, telemetry, cloud processing or permanent logs. Optional update checks contact GitHub; no image files are uploaded. See the [Xar Clean Storage Standard](https://github.com/RendoXar/WallpaperXar/blob/main/docs/XAR-CLEAN-STORAGE.md).
 
@@ -86,16 +98,16 @@ No accounts, telemetry, cloud processing or permanent logs. Optional update chec
 
 ## 07 / Build from source
 
-Requirements: stable Rust with the Windows MSVC toolchain and Visual Studio C++ Build Tools, including the Windows SDK.
+Requirements: Rust **1.100.1** (pinned in `rust-toolchain.toml`), Windows MSVC toolchain and Visual Studio C++ Build Tools, including the Windows SDK. The committed `Cargo.lock` pins dependency resolution.
 
 ```powershell
-cargo test
-cargo build --release
+cargo test --locked
+cargo build --locked --release
 ```
 
 Executable: `target/release/wallpaperxar.exe`. The [Windows workflow](https://github.com/RendoXar/WallpaperXar/actions/workflows/windows-build.yml) runs tests, builds the executable and prepares a draft release on version-file changes on main. Manual builds remain available; publication is explicit.
 
-Built with Rust, Slint with software rendering, windows-rs and tray-icon. Release history and binaries are available under [Releases](https://github.com/RendoXar/WallpaperXar/releases).
+Built with Rust, Slint 1.17.1 (software rendering), windows-rs and tray-icon. Release history and binaries are available under [Releases](https://github.com/RendoXar/WallpaperXar/releases).
 
 <a name="license"></a>
 
