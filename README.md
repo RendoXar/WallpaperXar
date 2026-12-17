@@ -20,7 +20,7 @@
 
 WallpaperXar is a lightweight, portable Windows utility for independent desktop wallpaper slideshows. Give each monitor its own image folder, interval and playback mode. Let the slideshow run in the notification area without keeping the main window open.
 
-The compact multi-monitor workspace follows XAR DESIGN MASTER 1.0. Fractional minute/hour intervals use exact M:SS or H:MM:SS notation; whole units and decimal input remain supported.
+The published compact multi-monitor workspace is a product-specific reference in the approved [XAR DESIGN MASTER 1.1 — SLINT REVISION](https://github.com/RendoXar/RendoXar/blob/main/docs/XAR-SEAMLESS-UI.md), retaining its original SEAMLESS layout. Fractional minute/hour intervals use exact M:SS or H:MM:SS notation; whole units and decimal input remain supported.
 
 ### Lightweight by design
 
@@ -28,7 +28,9 @@ The compact multi-monitor workspace follows XAR DESIGN MASTER 1.0. Fractional mi
 - **Isolated folder selection:** the native folder picker runs temporarily in the same executable as a separate process. If the picker fails, the main application remains usable and existing folder assignments are preserved. Opening the picker temporarily increases memory use.
 - **No extra resident service:** no mandatory runtime, GPU renderer or artificial working-set trimming. Playback continues within WallpaperXar itself.
 
-Version **0.6.0 — SOFTWARE RENDERING** is published. See [release notes](RELEASE-NOTES.md) and [technical measurement and acceptance evidence](docs/ISOLATED-FOLDER-DIALOG.md) for details.
+**Published: [WallpaperXar 0.6.0 — SOFTWARE RENDERING](https://github.com/RendoXar/WallpaperXar/releases/tag/v0.6.0).** See [release notes](RELEASE-NOTES.md) and [technical measurement and acceptance evidence](docs/ISOLATED-FOLDER-DIALOG.md) for details.
+
+The [release build](https://github.com/RendoXar/WallpaperXar/actions/runs/49682442916) passed 28/28 automated tests, Rustfmt, strict Clippy, locked software-only dependency checks and portable packaging. The owner confirmed normal use of the earlier candidate, with native picker lifecycle checks and six owner-reported isolated updater scenarios. This is bounded practical acceptance, not a separate complete native release test; the remaining limits, including DPI/window/monitor combinations, matched private working set and live update coverage, are recorded in [native acceptance](docs/SLINT-ACCEPTANCE.md).
 
 <a name="features"></a>
 

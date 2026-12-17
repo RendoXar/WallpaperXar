@@ -20,7 +20,7 @@
 
 WallpaperXar ist ein ressourcenschonendes, portables Windows-Werkzeug für unabhängige Desktophintergrund-Diashows. Jeder Monitor erhält seinen eigenen Bilderordner, sein eigenes Intervall und seinen eigenen Wiedergabemodus. Die Diashow läuft im Infobereich weiter, ohne dass das Hauptfenster geöffnet bleiben muss.
 
-Die kompakte Multi-Monitor-Arbeitsfläche folgt dem XAR DESIGN MASTER 1.0. Nicht ganzzahlige Minuten-/Stundenintervalle werden exakt als M:SS oder H:MM:SS angezeigt; ganze Einheiten und Dezimaleingaben bleiben möglich.
+Die veröffentlichte kompakte Multi-Monitor-Arbeitsfläche ist eine produktspezifische Referenz im freigegebenen [XAR DESIGN MASTER 1.1 — SLINT REVISION](https://github.com/RendoXar/RendoXar/blob/main/docs/XAR-SEAMLESS-UI.md); ihr ursprüngliches SEAMLESS-Layout bleibt erhalten. Nicht ganzzahlige Minuten-/Stundenintervalle werden exakt als M:SS oder H:MM:SS angezeigt; ganze Einheiten und Dezimaleingaben bleiben möglich.
 
 ### Ressourcenschonend by Design
 
@@ -28,7 +28,9 @@ Die kompakte Multi-Monitor-Arbeitsfläche folgt dem XAR DESIGN MASTER 1.0. Nicht
 - **Isolierte Ordnerauswahl:** Der native Ordnerdialog läuft vorübergehend als separater Prozess derselben EXE. Bei einem Fehler bleibt das Hauptprogramm benutzbar; vorhandene Ordnerzuweisungen bleiben erhalten. Während der Dialog geöffnet ist, steigt der Speicherbedarf vorübergehend.
 - **Kein zusätzlicher dauerhaft laufender Dienst:** keine verpflichtende Laufzeitumgebung, kein GPU-Renderer und keine künstliche Speicherbereinigung. Die Wiedergabe läuft innerhalb von WallpaperXar weiter.
 
-Version **0.6.0 — SOFTWARE RENDERING** ist veröffentlicht. Details stehen in den [Release Notes](RELEASE-NOTES.md) und den [technischen Mess- und Abnahmenachweisen (Englisch)](docs/ISOLATED-FOLDER-DIALOG.md).
+**Veröffentlicht: [WallpaperXar 0.6.0 — SOFTWARE RENDERING](https://github.com/RendoXar/WallpaperXar/releases/tag/v0.6.0).** Details stehen in den [Release Notes](RELEASE-NOTES.md) und den [technischen Mess- und Abnahmenachweisen (Englisch)](docs/ISOLATED-FOLDER-DIALOG.md).
+
+Der [Release-Build](https://github.com/RendoXar/WallpaperXar/actions/runs/49682442916) bestand 28/28 automatisierte Tests, Rustfmt, strikte Clippy-Prüfungen, die Prüfung der festgeschriebenen Software-Rendering-Abhängigkeiten und die portable Paketierung. Der Projektinhaber bestätigte die Normalnutzung des früheren Kandidaten mit Prüfungen des nativen Ordnerdialog-Lebenszyklus und sechs von ihm bestätigten isolierten Updater-Szenarien. Dies ist eine begrenzte praktische Abnahme, keine separate vollständige native Release-Prüfung; die verbleibenden Grenzen, darunter DPI-/Fenster-/Monitorkombinationen, vergleichbare Private-Working-Set-Messungen und die Abdeckung des Live-Updatepfads, sind in der [nativen Abnahme (Englisch)](docs/SLINT-ACCEPTANCE.md) dokumentiert.
 
 <a name="funktionen"></a>
 
