@@ -1,5 +1,7 @@
 # Slint port — acceptance gate
 
+**Status (17 December 2026):** 0.6.0 is published. This document preserves the original candidate gate, historical results and the later bounded owner acceptance. Earlier pending-release and development-branch wording is historical; the current product branch is main. See the release evidence below.
+
 Approved after the isolated renderer comparison. The production candidate is 0.6.0 on development/slint. No release without explicit approval. The diagnostic branch is historical evidence and is not merged. The Slint dependency is pinned to 1.17.1 with the software renderer only. No allocator replacement, trim calls, GPU renderer or parallel GUI framework.
 
 ## Build and static gate
@@ -20,3 +22,6 @@ Build #29 on experiment/isolated-folder-dialog passed static/build gates (28 tes
 
 ## Bounded owner acceptance — build #30
 On 16 December 2026 the owner confirmed normal operation of build #30 following the successful build, prior native resource/lifecycle checks and six isolated updater scenarios. The agreed practical test cycle stops here unless a concrete defect appears. Remaining optional/unverified cases (exact matched private working set, every DPI/window/monitor combination, isolated reset/startup and damaged-settings UI, both-language reproduction of the corrected error) are retained as limitations, not silently marked passed. The application source is unchanged by the final cache-only experiment. No release without approval.
+
+## Published release — verified 17 December 2026
+[Release v0.6.0](https://github.com/RendoXar/WallpaperXar/releases/tag/v0.6.0), published 16 December 2026 at 00:40 UTC, and [release CI #32](https://github.com/RendoXar/WallpaperXar/actions/runs/49682442916) both target `607cd13fbdade6b542cae3cb64e0b1c7ab7a70a1`. All 28 automated tests, Rustfmt, Clippy with warnings denied, dependency graph and packaging passed. Main snapshot `98cf2df` contains only subsequent public README changes relative to the tag. Owner acceptance remains the bounded candidate evidence above; publication and release CI do not establish the deferred native matrix or a separate complete native release test. No new test mandate. See [dialog acceptance and release closure](ISOLATED-FOLDER-DIALOG.md).

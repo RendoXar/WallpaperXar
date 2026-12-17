@@ -1,5 +1,7 @@
 # Isolated folder dialog — native acceptance
 
+**Status (17 December 2026):** Historical development/acceptance record for the now published 0.6.0. Earlier candidate, pending-release and experiment-only statements below describe their respective stages, not current work orders. See the release closure at the end and [current developer entry](../AGENTS.md).
+
 Reference: Windows build #23, commit `0d8743c`, version 0.6.0 on development/slint. No changes to its branch, slideshow worker, renderer, updater or settings format.
 
 ## Evidence (owner's Windows measurement, one PID)
@@ -80,3 +82,9 @@ Samples were supplied in sequence after the requested repeated picker/manual-cha
 [Same commit, attempt 2](https://github.com/RendoXar/WallpaperXar/actions/runs/49678696453/attempts/2): exact cache hit, 2m53s total, all quality gates and 28/28 tests passed, package uploaded, draft skipped. Cache archive 1,314,798,519 bytes (1.315 GB / 1.224 GiB). Restore about 68s; Clippy dev profile 11.40s, test profile 18.60s, release profile 30.84s. Cache save skipped on hit.
 Against cold uncached build #30 (11m27s), observed time saving is 8m34s (74.8%, 3.97x speedup); against the identical-commit first attempt including cache population, 11m00s (79.2%). This is one observed warm run, not a guaranteed duration. A changed runner image, dependency graph or cache eviction can require a cold build. Cache is scoped to the manual experiment branch; adopting it on other branches/products requires deliberate review, not assumed reuse.
 Practical acceptance, CI optimization and lessons capture complete. No additional build for documentation alone. Owner release/branch adoption decision remains outstanding; main and development/slint unchanged. Project leadership receives this evidence for product-specific evaluation.
+
+## Release closure — 17 December 2026
+- The owner approved release adoption. [v0.6.0](https://github.com/RendoXar/WallpaperXar/releases/tag/v0.6.0) is published, not a draft, since 16 December 2026 at 00:40 UTC. Release tag and CI target `607cd13fbdade6b542cae3cb64e0b1c7ab7a70a1` match; the executable, portable ZIP and SHA256SUMS.txt are present.
+- [Release CI #32](https://github.com/RendoXar/WallpaperXar/actions/runs/49682442916) passed all 28 tests, Rustfmt, Clippy, locked software-only graph, packaging and draft creation. The main branch cache missed on its first run and saved successfully; total workflow 17m15s including release preparation. The 2m53s warm result above is from the experiment branch, not main.
+- Main snapshot `98cf2dfe4e566bc3207a53f8a8b846e8e0ffad6c` differs from the release commit only in README.md and README.de.md. No application change or renewed native test is implied.
+- The bounded native acceptance above and its documented limitations remain unchanged. Release availability is separate evidence. The shared [XAR DESIGN MASTER 1.1](https://github.com/RendoXar/RendoXar/blob/main/docs/XAR-SEAMLESS-UI.md) now uses the published WallpaperXar UI as a product-specific reference; no additional design or QA task follows.
